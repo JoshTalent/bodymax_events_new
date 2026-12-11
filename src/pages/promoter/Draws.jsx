@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { api } from '../../utils/api.js'
+import { useEventWorkspace, prefetchWorkspace } from '../../utils/queryCache.js'
+import { ConsoleSkeleton, LoadError, SyncIndicator, HeroBackdrop, KpiTile, OverflowMenu } from '../../components/Console.jsx'
 import { useToast } from '../../context/ToastContext.jsx'
 import { Button } from '../../components/Button.jsx'
 import { Card } from '../../components/Card.jsx'
-import { Loading, Empty, Spinner } from '../../components/Loading.jsx'
+import { Empty, Spinner } from '../../components/Loading.jsx'
 import { Input } from '../../components/Field.jsx'
 import { Modal } from '../../components/Modal.jsx'
 import { Icon } from '../../components/Icons.jsx'
@@ -66,10 +68,13 @@ function StatusPill({ status }) {
 function Corner({ reg, bout, side, onAddBoxer, onEditBoxer, onRemoveBoxer, disabled }) {
   const name = reg?.boxerId?.fullName
   const club = reg?.boxerId?.clubName || reg?.clubId?.name
-  const isWinner = bout.winnerId && String(bout.winnerId) === String(reg?._id)
+  // winnerId comes back populated, so compare by its _id.
+  const isWinner = !!bout.winnerId && String(bout.winnerId?._id || bout.winnerId) === String(reg?._id)
   const notEligible = reg?.status === 'not_eligible'
   const record = reg?.boxerId?.boxingRecord
   const photo = reg?.boxerId?.photoUrl
+  const isRed = side === 'A'
+  const cornerLabel = isRed ? 'Red' : 'Blue'
 
   if (!reg) {
     return (
@@ -77,13 +82,16 @@ function Corner({ reg, bout, side, onAddBoxer, onEditBoxer, onRemoveBoxer, disab
         type="button"
         onClick={() => onAddBoxer(bout, side)}
         disabled={disabled}
-        className="group flex min-h-[86px] w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-brand-300 bg-brand-50/40 px-3 py-3 text-center transition hover:border-brand-400 hover:bg-brand-50 disabled:opacity-40"
+        className={cn(
+          'group flex min-h-[92px] w-full flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed px-3 py-3 text-center transition disabled:opacity-40',
+          isRed ? 'border-rose-200 bg-rose-50/30 hover:border-rose-300 hover:bg-rose-50' : 'border-sky-200 bg-sky-50/30 hover:border-sky-300 hover:bg-sky-50'
+        )}
       >
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-brand-600 shadow-sm ring-1 ring-brand-200">
+        <span className={cn('flex h-7 w-7 items-center justify-center rounded-full bg-white shadow-sm ring-1 transition group-hover:scale-110', isRed ? 'text-rose-600 ring-rose-200' : 'text-sky-600 ring-sky-200')}>
           <Icon name="plus" className="h-3.5 w-3.5" />
         </span>
-        <span className="text-xs font-bold text-brand-700">Add boxer</span>
-        <span className="text-[10px] font-medium text-brand-400">Bye slot</span>
+        <span className={cn('text-xs font-bold', isRed ? 'text-rose-700' : 'text-sky-700')}>Add {cornerLabel.toLowerCase()} corner</span>
+        <span className="text-[10px] font-medium text-slate-400">Bye slot · open</span>
       </button>
     )
   }
@@ -91,14 +99,22 @@ function Corner({ reg, bout, side, onAddBoxer, onEditBoxer, onRemoveBoxer, disab
   return (
     <div
       className={cn(
-        'relative flex min-h-[86px] items-center gap-3 rounded-2xl border px-3 py-3 transition',
+        'relative flex min-h-[92px] items-center gap-3 overflow-hidden rounded-2xl border py-3 pl-4 pr-2 transition',
+        !isRed && 'sm:flex-row-reverse sm:pl-2 sm:pr-4 sm:text-right',
         notEligible
           ? 'border-rose-200 bg-rose-50/70'
           : isWinner
             ? 'border-emerald-300 bg-emerald-50/70 ring-1 ring-emerald-200'
-            : 'border-slate-200 bg-white hover:border-slate-300'
+            : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-[0_10px_30px_-20px_rgba(15,23,42,0.5)]'
       )}
     >
+      <span
+        aria-hidden="true"
+        className={cn(
+          'absolute inset-y-0 w-1.5',
+          isRed ? 'left-0 bg-gradient-to-b from-rose-500 to-rose-600' : 'left-0 bg-gradient-to-b from-sky-500 to-blue-600 sm:left-auto sm:right-0'
+        )}
+      />
       {photo ? (
         <img
           src={photo}
@@ -124,7 +140,8 @@ function Corner({ reg, bout, side, onAddBoxer, onEditBoxer, onRemoveBoxer, disab
       )}
 
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
+        <span className={cn('mb-0.5 block text-[9px] font-black uppercase tracking-[0.18em]', isRed ? 'text-rose-500' : 'text-sky-600')}>{cornerLabel} corner</span>
+        <span className={cn('flex items-center gap-1.5', !isRed && 'sm:flex-row-reverse')}>
           <span
             className={cn(
               'truncate text-sm font-bold',
@@ -143,7 +160,7 @@ function Corner({ reg, bout, side, onAddBoxer, onEditBoxer, onRemoveBoxer, disab
         <span className={cn('mt-0.5 block truncate text-[11px]', notEligible ? 'text-rose-500' : 'text-slate-500')}>
           {club || 'Unattached'}
         </span>
-        <span className="mt-1.5 flex flex-wrap items-center gap-1">
+        <span className={cn('mt-1.5 flex flex-wrap items-center gap-1', !isRed && 'sm:justify-end')}>
           {reg.category?.weight && (
             <span className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-bold', notEligible ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600')}>
               {reg.category.weight}
@@ -324,7 +341,7 @@ function BoutTiming({ bout, disabled, onSave, isPro }) {
   )
 }
 
-function BoutCard({ bout, index, total, onEditBoxer, onRemoveBoxer, onSwap, onMove, onDeleteBout, onAddBoxer, onSaveTiming, disabled, isPro }) {
+function BoutCard({ bout, index, total, onEditBoxer, onRemoveBoxer, onSwap, onMove, onDeleteBout, onAddBoxer, onSaveTiming, disabled, isPro, canReorder = true }) {
   const a = bout.boxerAId
   const b = bout.boxerBId
   const isBye = !a || !b
@@ -392,7 +409,7 @@ function BoutCard({ bout, index, total, onEditBoxer, onRemoveBoxer, onSwap, onMo
           </div>
 
           <div className="flex items-center gap-1.5">
-            <div className="mr-1 flex items-center gap-1" title="Reorder bout">
+            {canReorder && <div className="mr-1 flex items-center gap-1" title="Reorder bout">
               <button
                 type="button"
                 onClick={() => onMove(index, -1)}
@@ -409,7 +426,7 @@ function BoutCard({ bout, index, total, onEditBoxer, onRemoveBoxer, onSwap, onMo
               >
                 <Icon name="chevronDown" className="h-3.5 w-3.5" />
               </button>
-            </div>
+            </div>}
             {a && b && (
               <button
                 type="button"
@@ -439,7 +456,7 @@ function BoutCard({ bout, index, total, onEditBoxer, onRemoveBoxer, onSwap, onMo
         <div className="mt-4 grid items-center gap-2 sm:grid-cols-[1fr_auto_1fr]">
           <Corner reg={a} bout={bout} side="A" onAddBoxer={onAddBoxer} onEditBoxer={onEditBoxer} onRemoveBoxer={onRemoveBoxer} disabled={disabled} />
           <div className="flex items-center justify-center">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-950 text-[10px] font-black uppercase tracking-wide text-white shadow-sm ring-4 ring-white">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-slate-800 to-slate-950 text-[10px] font-black uppercase tracking-wide text-white shadow-md ring-4 ring-white">
               vs
             </span>
           </div>
@@ -465,7 +482,7 @@ function Chip({ active, onClick, children }) {
       type="button"
       onClick={onClick}
       className={cn(
-        'rounded-full px-3 py-1 text-[11px] font-bold ring-1 ring-inset transition',
+        'shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold ring-1 ring-inset transition',
         active
           ? 'bg-slate-900 text-white ring-slate-900 shadow-sm'
           : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 hover:text-slate-900'
@@ -754,11 +771,47 @@ export default function Draws() {
   const navigate = useNavigate()
   const { toast } = useToast()
 
-  const [event, setEvent] = useState(null)
-  const [registrations, setRegistrations] = useState(null)
+  // One cached request loads the event, every entry and the whole card.
+  // Weight/age filters run in the browser, so switching scope is instant.
+  const {
+    data: workspace,
+    error: loadError,
+    refreshing,
+    updatedAt,
+    refresh,
+    mutate,
+  } = useEventWorkspace(id, 'draws')
+  const event = workspace?.event || null
+  const registrations = workspace?.registrations || null
+  const allBouts = workspace?.bouts || null
+  const setAllBouts = (updater) =>
+    mutate((prev) => (prev ? { ...prev, bouts: typeof updater === 'function' ? updater(prev.bouts || []) : updater } : prev))
+
   const [weight, setWeight] = useState('')
   const [age, setAge] = useState('')
-  const [bouts, setBouts] = useState(null)
+  const [cardQuery, setCardQuery] = useState('')
+  const [layout, setLayoutState] = useState(() => {
+    try {
+      return localStorage.getItem('bmx:draw-layout') || 'cards'
+    } catch {
+      return 'cards'
+    }
+  })
+  const setLayout = (v) => {
+    setLayoutState(v)
+    try {
+      localStorage.setItem('bmx:draw-layout', v)
+    } catch {
+      // ignore
+    }
+  }
+  const bouts = useMemo(
+    () =>
+      allBouts
+        ? allBouts.filter((b) => (!weight || b.category?.weight === weight) && (!age || b.category?.age === age))
+        : null,
+    [allBouts, weight, age]
+  )
 
   const [manualOpen, setManualOpen] = useState(false)
   const [editMode, setEditMode] = useState(false)
@@ -794,35 +847,19 @@ export default function Draws() {
     setRules(loadRules(id))
   }, [id])
 
-  const loadEvent = () => {
-    api(`/events?id=${id}`).then((d) => setEvent(d.event)).catch(() => {})
-    api(`/registrations?eventId=${id}`).then((d) => setRegistrations(d.registrations)).catch(() => {})
-  }
-  useEffect(loadEvent, [id])
+  // Every mutation reloads the single workspace request in the background;
+  // the current card stays on screen until the fresh copy lands.
+  const loadEvent = () => refresh().catch(() => {})
+  const loadDraw = () => refresh().catch(() => {})
 
-  const loadDraw = async (evtId, w, a) => {
-    try {
-      const d = await api(`/draws/get?eventId=${evtId}&weight=${encodeURIComponent(w || '')}&age=${encodeURIComponent(a || '')}`)
-      setBouts(d.bouts || [])
-    } catch {
-      setBouts(null)
-    }
-  }
-
+  // Warm the event console so going back is instant.
   useEffect(() => {
-    if (event) loadDraw(id, weight, age)
-    // eslint-disable-next-line
-  }, [event])
+    const t = setTimeout(() => prefetchWorkspace(id, 'detail'), 800)
+    return () => clearTimeout(t)
+  }, [id])
 
-  const selectWeight = async (w) => {
-    setWeight(w)
-    await loadDraw(id, w, age)
-  }
-
-  const selectAge = async (a) => {
-    setAge(a)
-    await loadDraw(id, weight, a)
-  }
+  const selectWeight = (w) => setWeight(w)
+  const selectAge = (a) => setAge(a)
 
   const shareDraw = async () => {
     if (!event?.registrationToken) {
@@ -843,8 +880,9 @@ export default function Draws() {
   const exportFightCard = async () => {
     setExporting(true)
     try {
-      const d = await api(`/draws/get?eventId=${id}`)
-      const card = (d.bouts || [])
+      // Export from a fresh copy so the PDF never shows stale pairings.
+      const d = await refresh()
+      const card = (d?.bouts || [])
         .filter(isRealBout)
         .sort((a, b) => (a.sortOrder - b.sortOrder) || (a.boutNumber - b.boutNumber))
       if (card.length === 0) {
@@ -907,7 +945,12 @@ export default function Draws() {
     }
   }, [autoGroups, rules])
 
-  if (!event || !registrations) return <Loading />
+  if (!event || !registrations) {
+    if (loadError) {
+      return <LoadError error={loadError} onRetry={loadDraw} onBack={() => navigate(`/app/events/${id}`)} />
+    }
+    return <ConsoleSkeleton variant="draws" />
+  }
 
   const ageCats = event.ageCategories || []
   const showAgeFilter = ageCats.length > 0
@@ -1024,7 +1067,7 @@ export default function Draws() {
       }
       saveRules(id, rules)
       setRulesOpen(false)
-      await loadDraw(id, weight, age)
+      await loadDraw()
       toast(
         summary.byes > 0
           ? `Auto draw created${perCategory ? ` across ${groups.length} weight categories` : ''} — ${summary.bouts} bouts, ${summary.byes} bye${summary.byes === 1 ? '' : 's'}`
@@ -1099,7 +1142,7 @@ export default function Draws() {
       })
       toast(editMode ? 'Draw updated — the bout list has been rebuilt' : 'Draw created — bouts are now live')
       setManualOpen(false)
-      await loadDraw(id, weight, age)
+      await loadDraw()
     } catch (err) {
       toast(err.message, 'error')
     } finally {
@@ -1125,17 +1168,16 @@ export default function Draws() {
     .map(([label, value]) => ({ label, value }))
     .sort((a, b) => b.value - a.value)
 
-  const reloadDraw = async () => {
-    await loadDraw(id, weight, age)
-    await loadEvent()
-  }
+  const reloadDraw = () => refresh().catch(() => {})
 
   const persistOrder = async (next) => {
     setActing(true)
     try {
       const d = await api(`/bouts?eventId=${id}`, { method: 'POST', body: { order: next.map((b) => b._id) } })
       toast(d.message || 'Draw reordered')
-      await reloadDraw()
+      // The server returns the renumbered card, so no extra reload is needed.
+      if (Array.isArray(d.bouts)) setAllBouts(d.bouts.filter((b) => b.boxerAId || b.boxerBId))
+      else await reloadDraw()
     } catch (err) {
       toast(err.message, 'error')
       await reloadDraw()
@@ -1149,9 +1191,7 @@ export default function Draws() {
   const saveTiming = async (boutId, patch) => {
     try {
       await api(`/bouts?id=${boutId}`, { method: 'PATCH', body: patch })
-      setBouts((prev) =>
-        (prev || []).map((b) => (String(b._id) === String(boutId) ? { ...b, ...patch } : b))
-      )
+      setAllBouts((prev) => prev.map((b) => (String(b._id) === String(boutId) ? { ...b, ...patch } : b)))
     } catch (err) {
       toast(err.message, 'error')
       throw err
@@ -1163,7 +1203,16 @@ export default function Draws() {
     if (j < 0 || j >= ordered.length) return
     const next = ordered.slice()
     ;[next[i], next[j]] = [next[j], next[i]]
-    setBouts(next)
+    // Optimistic: swap the two bouts' positions immediately.
+    const a = ordered[i]
+    const b = ordered[j]
+    setAllBouts((prev) =>
+      prev.map((x) => {
+        if (x._id === a._id) return { ...x, sortOrder: b.sortOrder, boutNumber: b.boutNumber }
+        if (x._id === b._id) return { ...x, sortOrder: a.sortOrder, boutNumber: a.boutNumber }
+        return x
+      })
+    )
     persistOrder(next)
   }
 
@@ -1337,48 +1386,77 @@ export default function Draws() {
 
   const scopeLabel = [weight || 'All weights', age || 'All ages'].join(' · ')
 
-  return (
-    <div className="space-y-5">
-      {/* Control room hero */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 px-5 py-6 text-white shadow-[0_30px_80px_-45px_rgba(2,6,23,0.9)] sm:px-7 sm:py-7">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage:
-              'linear-gradient(rgba(255,255,255,.7) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.7) 1px, transparent 1px)',
-            backgroundSize: '44px 44px',
-          }}
-        />
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-blue-500/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 left-1/3 h-80 w-80 rounded-full bg-indigo-500/15 blur-3xl" />
+  // Counts per scope chip, from the full card (not the filtered one).
+  const boutsPerWeight = (allBouts || []).reduce((acc, b) => {
+    const k = b.category?.weight || ''
+    acc[k] = (acc[k] || 0) + 1
+    return acc
+  }, {})
+  const eligiblePerWeight = registrations.reduce((acc, r) => {
+    if (!ELIGIBLE_STATUS.includes(r.status)) return acc
+    const k = r.category?.weight || ''
+    acc[k] = (acc[k] || 0) + 1
+    return acc
+  }, {})
 
+  const q = cardQuery.trim().toLowerCase()
+  const matchesQuery = (b) => {
+    if (!q) return true
+    const hay = [b.boxerAId, b.boxerBId]
+      .filter(Boolean)
+      .map((r) => `${r.boxerId?.fullName || ''} ${r.boxerId?.clubName || r.clubName || ''}`)
+      .join(' ')
+      .toLowerCase()
+    return hay.includes(q) || String(b.boutNumber) === q
+  }
+  const visible = ordered.filter(matchesQuery)
+  const completedPct = ordered.length ? Math.round((completedCount / ordered.length) * 100) : 0
+
+  return (
+    <div className="space-y-5 animate-fade">
+      {refreshing && (
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden">
+          <div className="h-full w-1/3 animate-[shimmer_1s_infinite] bg-gradient-to-r from-transparent via-brand-500 to-transparent" />
+        </div>
+      )}
+
+      {/* Hero */}
+      <section className="relative overflow-hidden rounded-3xl bg-[#070d1c] px-5 py-6 text-white shadow-[0_30px_80px_-45px_rgba(2,6,23,0.9)] ring-1 ring-white/5 sm:px-7 sm:py-7">
+        <HeroBackdrop />
+        <div className="pointer-events-none absolute right-6 top-6 hidden select-none text-[120px] font-black leading-none tracking-tighter text-white/[0.03] lg:block">VS</div>
         <div className="relative z-10">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              onClick={() => navigate(`/app/events/${id}`)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-[11px] font-bold text-slate-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/10 hover:text-white"
-            >
-              <Icon name="chevronRight" className="h-3.5 w-3.5 rotate-180" />
-              Event command center
-            </button>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-300 ring-1 ring-inset ring-white/10">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-70" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-blue-400" />
-              </span>
-              Draw control room
-            </span>
+            <nav className="flex min-w-0 items-center gap-1.5 text-[11px] font-bold text-slate-400" aria-label="Breadcrumb">
+              <button onClick={() => navigate('/app/events')} className="rounded-md px-1.5 py-0.5 transition hover:bg-white/10 hover:text-white">
+                Events
+              </button>
+              <Icon name="chevronRight" className="h-3 w-3 shrink-0 text-slate-600" />
+              <button
+                onClick={() => navigate(`/app/events/${id}`)}
+                onMouseEnter={() => prefetchWorkspace(id, 'detail')}
+                className="max-w-[40vw] truncate rounded-md px-1.5 py-0.5 transition hover:bg-white/10 hover:text-white"
+              >
+                {event.name}
+              </button>
+              <Icon name="chevronRight" className="h-3 w-3 shrink-0 text-slate-600" />
+              <span className="text-slate-200">Draw room</span>
+            </nav>
+            <SyncIndicator refreshing={refreshing} updatedAt={updatedAt} onRefresh={loadDraw} />
           </div>
 
           <div className="mt-5 flex flex-wrap items-end justify-between gap-5">
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-500">{event.name}</p>
-              <div className="mt-1 flex flex-wrap items-center gap-3">
-                <h1 className="text-[26px] font-black leading-tight tracking-tight sm:text-4xl">Bout pairings</h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-slate-300 ring-1 ring-inset ring-white/10">
+                  <span className="h-2 w-2 rounded-full bg-rose-500" />
+                  <span className="h-2 w-2 -ml-1 rounded-full bg-sky-500" />
+                  {isPro ? 'Fight card builder' : 'Bout pairings'}
+                </span>
                 <span className="rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-200 ring-1 ring-inset ring-white/15">
                   {scopeLabel}
                 </span>
               </div>
+              <h1 className="mt-3 text-[28px] font-black leading-[1.05] tracking-tight sm:text-[40px]">Draw room</h1>
               <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-slate-300 sm:text-sm">
                 <span className="inline-flex items-center gap-1.5">
                   <Icon name="calendar" className="h-4 w-4 text-slate-500" />
@@ -1388,28 +1466,23 @@ export default function Draws() {
                   <Icon name="flag" className="h-4 w-4 text-slate-500" />
                   {event.venue || 'Venue TBA'}
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Icon name="trophy" className="h-4 w-4 text-slate-500" />
-                  {ordered.length} bout{ordered.length === 1 ? '' : 's'} on the card
-                </span>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                className="h-9 border-white/15 bg-white/10 text-white hover:bg-white/15"
-                onClick={() => setRulesOpen(true)}
-                disabled={isPro}
-                title={isPro ? 'Professional fight nights use the manual fight card builder' : undefined}
-              >
-                <Icon name="sparkles" className="mr-1.5 h-3.5 w-3.5" />
-                Smart auto draw
-              </Button>
-              <Button size="sm" className="h-9" onClick={openManual}>
-                <Icon name="plus" className="mr-1.5 h-3.5 w-3.5" />
-                {hasDraw ? 'Update draw' : 'Create draw'}
+              {!isPro && (
+                <Button
+                  size="sm"
+                  className="h-9 border-0 bg-gradient-to-r from-violet-500 to-brand-600 text-white shadow-lg shadow-brand-900/40 hover:from-violet-400 hover:to-brand-500"
+                  onClick={() => setRulesOpen(true)}
+                >
+                  <Icon name="sparkles" className="mr-1.5 h-3.5 w-3.5" />
+                  Smart auto draw
+                </Button>
+              )}
+              <Button variant="secondary" size="sm" className="h-9 border-white text-slate-900 shadow-lg shadow-black/20" onClick={openManual}>
+                <Icon name={hasDraw ? 'settings' : 'plus'} className="mr-1.5 h-3.5 w-3.5" />
+                {hasDraw ? 'Edit pairings' : 'Create draw'}
               </Button>
               <Button
                 variant="secondary"
@@ -1418,131 +1491,140 @@ export default function Draws() {
                 onClick={exportFightCard}
                 disabled={!hasDraw || exporting}
               >
-                {exporting ? (
-                  <Spinner className="h-3.5 w-3.5" />
-                ) : (
-                  <Icon name="download" className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                {exporting ? 'Exporting…' : 'Export PDF'}
+                {exporting ? <Spinner className="mr-1.5 h-3.5 w-3.5" /> : <Icon name="download" className="mr-1.5 h-3.5 w-3.5" />}
+                {exporting ? 'Exporting…' : 'PDF'}
               </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="h-9 border-white/15 bg-white/10 text-white hover:bg-white/15"
-                onClick={shareDraw}
-                disabled={!event?.registrationToken}
-              >
-                <Icon name="external" className="mr-1.5 h-3.5 w-3.5" />
-                Share
-              </Button>
-              {hasDraw && (
-                <button
-                  onClick={deleteDraw}
-                  disabled={acting}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-rose-300 transition hover:bg-rose-500/15 hover:text-rose-200 disabled:opacity-40"
-                >
-                  <Icon name="close" className="h-3.5 w-3.5" />
-                  Delete draw
-                </button>
-              )}
+              <OverflowMenu
+                items={[
+                  { label: 'Copy public draw link', hint: 'Anyone with it can view the card', icon: 'external', onClick: shareDraw, disabled: !event?.registrationToken },
+                  { label: 'Record results', icon: 'activity', onClick: () => navigate(`/app/events/${id}/results`) },
+                  { label: 'Back to event console', icon: 'grid', onClick: () => navigate(`/app/events/${id}`) },
+                  hasDraw && { divider: true, key: 'd1' },
+                  hasDraw && { label: `Delete ${weight || age ? 'this scope' : 'whole draw'}`, hint: `${ordered.length} bout${ordered.length === 1 ? '' : 's'} · results included`, icon: 'close', danger: true, onClick: deleteDraw, disabled: acting },
+                ]}
+              />
             </div>
           </div>
 
-          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {[
-              { label: 'Eligible boxers', value: eligible.length, hint: scopeLabel },
-              { label: 'Bouts on card', value: ordered.length, hint: `${readyCount} ready to fight` },
-              { label: 'Bye slots', value: byeCount, hint: byeCount ? 'Awaiting an opponent' : 'No byes' },
-              { label: 'Completed', value: completedCount, hint: `${ordered.length - completedCount} remaining` },
-            ].map((s) => (
-              <div key={s.label} className="rounded-2xl border border-white/[0.08] bg-white/[0.045] px-4 py-3 backdrop-blur-sm">
-                <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">{s.label}</p>
-                <p className="mt-1 text-xl font-black leading-none text-white">{s.value}</p>
-                <p className="mt-1 truncate text-[10px] font-medium text-slate-400">{s.hint}</p>
-              </div>
-            ))}
+          <div className="mt-6 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+            <KpiTile label="Eligible boxers" icon="boxers" value={eligible.length} sub={`${unplaced.length} not on the card`} />
+            <KpiTile label="Bouts on card" icon="trophy" value={ordered.length} sub={`${readyCount} with both corners`} />
+            <KpiTile label="Corner coverage" icon="checkCircle" value={`${readiness}%`} sub={byeCount ? `${byeCount} bye slot${byeCount === 1 ? '' : 's'} open` : 'No open byes'} pct={readiness} tone="blue" />
+            <KpiTile label="Completed" icon="activity" value={completedCount} sub={`${ordered.length - completedCount} still to fight`} pct={completedPct} tone="emerald" />
           </div>
         </div>
       </section>
 
-      {/* Scope filters */}
-      <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-            <Icon name="scale" className="h-3.5 w-3.5" />
-            Scope
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Chip active={!weight} onClick={() => selectWeight('')}>All weights</Chip>
-            {(event.weightCategories || []).map((w) => (
-              <Chip key={w} active={weight === w} onClick={() => selectWeight(w)}>{w}</Chip>
-            ))}
+      {/* Scope bar */}
+      <div className="sticky top-14 z-20 -mx-1 px-1 md:top-[76px]">
+        <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-white/90 p-2 shadow-[0_8px_30px_-18px_rgba(15,23,42,0.35)] backdrop-blur-xl">
+          <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <Chip active={!weight} onClick={() => selectWeight('')}>
+                All weights <span className="ml-1 opacity-60 tabular-nums">{(allBouts || []).length}</span>
+              </Chip>
+              {(event.weightCategories || []).map((w) => (
+                <Chip key={w} active={weight === w} onClick={() => selectWeight(w)}>
+                  {w}
+                  <span className="ml-1 opacity-60 tabular-nums">
+                    {boutsPerWeight[w] || 0}
+                    {eligiblePerWeight[w] ? `/${eligiblePerWeight[w]}` : ''}
+                  </span>
+                </Chip>
+              ))}
+            </div>
+            <div className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-0.5" role="group" aria-label="Card layout">
+              {[
+                { id: 'cards', label: 'Cards', icon: 'grid' },
+                { id: 'compact', label: 'Compact', icon: 'menu' },
+              ].map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => setLayout(v.id)}
+                  aria-pressed={layout === v.id}
+                  className={cn('inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition', layout === v.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800')}
+                >
+                  <Icon name={v.icon} className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{v.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
-          {showAgeFilter && (
-            <>
-              <span className="mx-1 hidden h-4 w-px bg-slate-200 sm:block" />
+          <div className="flex flex-wrap items-center gap-2">
+            {showAgeFilter && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <Chip active={!age} onClick={() => selectAge('')}>All ages</Chip>
                 {ageCats.map((a) => (
                   <Chip key={a} active={age === a} onClick={() => selectAge(a)}>{a}</Chip>
                 ))}
               </div>
-            </>
-          )}
-          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 ring-1 ring-inset ring-emerald-200">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            {eligible.length} eligible
-          </span>
+            )}
+            <div className="flex min-w-[180px] flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-1.5 focus-within:border-brand-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-500/10">
+              <Icon name="search" className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <input
+                value={cardQuery}
+                onChange={(e) => setCardQuery(e.target.value)}
+                placeholder="Find a boxer, club or bout #…"
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none"
+              />
+              {cardQuery && (
+                <button type="button" onClick={() => setCardQuery('')} className="text-slate-400 hover:text-slate-700" aria-label="Clear search">
+                  <Icon name="close" className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              {eligible.length} eligible in scope
+            </span>
+          </div>
         </div>
-      </Card>
+      </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
         {/* Main fight card */}
         <div className="space-y-4 xl:col-span-2">
           {!hasDraw ? (
-            <Card className="overflow-hidden">
-              <div className="relative overflow-hidden px-6 py-10 text-center">
+            <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+              <div className="relative overflow-hidden px-6 py-12 text-center">
                 <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(37,99,235,0.08),transparent_65%)]" />
-                <span className="relative mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-950 text-white shadow-lg shadow-slate-900/20">
-                  <Icon name="trophy" className="h-6 w-6" />
-                </span>
-                <h3 className="relative mt-4 text-lg font-black tracking-tight text-slate-900">No bout pairings yet</h3>
+                <div className="relative mx-auto flex w-fit items-center">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-rose-700 text-white shadow-lg shadow-rose-900/20">
+                    <Icon name="boxers" className="h-6 w-6" />
+                  </span>
+                  <span className="z-10 -mx-2 flex h-8 w-8 items-center justify-center rounded-full bg-slate-950 text-[10px] font-black text-white ring-4 ring-white">VS</span>
+                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-blue-700 text-white shadow-lg shadow-sky-900/20">
+                    <Icon name="boxers" className="h-6 w-6" />
+                  </span>
+                </div>
+                <h3 className="relative mt-5 text-lg font-black tracking-tight text-slate-900">No bouts in {weight || age ? 'this scope' : 'the draw'} yet</h3>
                 <p className="relative mx-auto mt-1 max-w-md text-sm leading-relaxed text-slate-500">
                   {isPro
-                    ? 'Professional fight nights are booked fighter-by-fighter — add the boxers you want on the card and build the pairings yourself.'
-                    : 'Build the fight card by hand or let Smart Auto Draw match boxers by gender, age, weight, experience and club.'}
+                    ? 'Professional fight nights are booked fighter-by-fighter. Add the boxers you want on the card and build the pairings yourself.'
+                    : 'Build the card by hand, or let Smart Auto Draw match boxers by gender, age, weight, experience and club.'}
                 </p>
-                <div className="relative mt-5 flex flex-wrap justify-center gap-2">
-                  <Button onClick={openManual}>
-                    <Icon name="plus" className="mr-1.5 h-4 w-4" />
-                    Create draw
-                  </Button>
+                <div className="relative mt-6 flex flex-wrap justify-center gap-2">
                   {!isPro && (
-                    <Button variant="secondary" onClick={() => setRulesOpen(true)}>
+                    <Button onClick={() => setRulesOpen(true)} disabled={eligible.length < 2}>
                       <Icon name="sparkles" className="mr-1.5 h-4 w-4" />
                       Smart auto draw
                     </Button>
                   )}
+                  <Button variant={isPro ? 'primary' : 'secondary'} onClick={openManual}>
+                    <Icon name="plus" className="mr-1.5 h-4 w-4" />
+                    Pair manually
+                  </Button>
                 </div>
               </div>
-              {isPro && (
-                <div className="relative mt-4 border-t border-white/[0.08] bg-white/[0.03] px-6 py-4 text-center">
-                  <p className="text-xs font-medium text-slate-400">
-                    Professional fight nights are booked fighter-by-fighter — add the boxers you want on the card and build the pairings yourself.
-                  </p>
-                </div>
-              )}
               {eligible.length > 0 && (
-                <div className="border-t border-slate-100 bg-slate-50/40 px-5 py-4">
+                <div className="border-t border-slate-100 bg-slate-50/50 px-5 py-4">
                   <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
                     Eligible boxers in scope · {eligible.length}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {eligible.map((r) => (
-                      <span
-                        key={r._id}
-                        className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-3 shadow-sm"
-                      >
+                      <span key={r._id} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-3 shadow-sm">
                         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-slate-700 to-slate-950 text-[9px] font-bold text-white">
                           {initials(r.boxerId?.fullName)}
                         </span>
@@ -1553,98 +1635,205 @@ export default function Draws() {
                   </div>
                 </div>
               )}
-            </Card>
+            </div>
           ) : (
-            <Card className="overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
+            <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
                 <div>
                   <h2 className="flex items-center gap-2 text-sm font-black text-slate-900">
-                    <Icon name="trophy" className="h-4 w-4 text-slate-400" />
+                    <Icon name="trophy" className="h-4 w-4 text-amber-500" />
                     Fight card
                   </h2>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    {ordered.length} bout{ordered.length === 1 ? '' : 's'} · {scopeLabel}
+                    {q ? `${visible.length} of ${ordered.length} bouts match “${cardQuery}”` : `${ordered.length} bout${ordered.length === 1 ? '' : 's'} · ${scopeLabel}`}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   {acting && <Spinner className="h-4 w-4" />}
-                  <span className="hidden text-[10px] font-semibold text-slate-400 sm:inline">Use the arrows to reorder</span>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">{readyCount}/{ordered.length} ready</span>
+                  <span className="hidden items-center gap-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 sm:inline-flex">
+                    <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-rose-500" />Red</span>
+                    <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-sky-500" />Blue</span>
+                  </span>
                 </div>
               </div>
-              <ol className="divide-y divide-slate-100">
-                {ordered.map((b, i) => (
-                  <BoutCard
-                    key={b._id}
-                    bout={b}
-                    index={i}
-                    total={ordered.length}
-                    onEditBoxer={openEditBoxer}
-                    onRemoveBoxer={removeBoxer}
-                    onSwap={swap}
-                    onMove={move}
-                    onDeleteBout={deleteBout}
-                    onAddBoxer={openAssign}
-                    onSaveTiming={saveTiming}
-                    disabled={acting}
-                    isPro={isPro}
-                  />
-                ))}
-              </ol>
-            </Card>
+
+              {visible.length === 0 ? (
+                <Empty title="No matching bouts" message="Try a different name, club or bout number." />
+              ) : layout === 'compact' ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[620px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 bg-slate-50/70 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                        <th className="w-12 py-2.5 pl-4 pr-1">#</th>
+                        <th className="px-3 py-2.5"><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-rose-500" />Red corner</span></th>
+                        <th className="px-3 py-2.5"><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-sky-500" />Blue corner</span></th>
+                        <th className="px-3 py-2.5">Category · format</th>
+                        <th className="px-2 py-2.5">Status</th>
+                        <th className="px-4 py-2.5 text-right"><span className="sr-only">Actions</span></th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-50">
+                      {visible.map((b) => {
+                        const i = ordered.indexOf(b)
+                        const cell = (reg, side) =>
+                          reg ? (
+                            <button type="button" onClick={() => openEditBoxer(reg, b)} className="group block max-w-[170px] text-left">
+                              <span className={cn('block truncate font-bold group-hover:underline', String(b.winnerId?._id || b.winnerId || '') === String(reg._id) ? 'text-emerald-700' : 'text-slate-900')}>
+                                {reg.boxerId?.fullName || 'Boxer'}
+                              </span>
+                              <span className="block truncate text-[10px] text-slate-400">{reg.boxerId?.clubName || reg.clubName || 'Unattached'}</span>
+                            </button>
+                          ) : (
+                            <button type="button" onClick={() => openAssign(b, side)} disabled={acting} className="inline-flex items-center gap-1 rounded-md border border-dashed border-brand-300 px-2 py-1 text-[10px] font-bold text-brand-600 hover:bg-brand-50">
+                              <Icon name="plus" className="h-3 w-3" />
+                              Fill bye
+                            </button>
+                          )
+                        return (
+                          <tr key={b._id} className="group transition hover:bg-slate-50/70">
+                            <td className="py-2.5 pl-4 pr-1">
+                              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-[11px] font-black text-white">{b.boutNumber}</span>
+                            </td>
+                            <td className="border-l-2 border-rose-400/70 px-3 py-2.5">{cell(b.boxerAId, 'A')}</td>
+                            <td className="border-l-2 border-sky-400/70 px-3 py-2.5">{cell(b.boxerBId, 'B')}</td>
+                            <td className="px-3 py-2.5">
+                              <span className="block max-w-[150px] truncate font-bold text-slate-700">{(b.category?.weight || 'Open').split(' · ')[0]}</span>
+                              <span className="block text-[10px] text-slate-400 tabular-nums">
+                                {[b.category?.age, b.numberOfRounds ? `${b.numberOfRounds}×${b.minutesPerRound || '?'} min` : null, isPro ? b.scheduledTime : null].filter(Boolean).join(' · ') || '—'}
+                              </span>
+                            </td>
+                            <td className="px-2 py-2.5"><StatusPill status={b.status} /></td>
+                            <td className="px-4 py-2.5">
+                              <div className="flex items-center justify-end gap-1 opacity-70 transition group-hover:opacity-100">
+                                {!q && (
+                                  <>
+                                    <button type="button" onClick={() => move(i, -1)} disabled={acting || i === 0} className="rounded-md p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label="Move up">
+                                      <Icon name="chevronDown" className="h-3.5 w-3.5 rotate-180" />
+                                    </button>
+                                    <button type="button" onClick={() => move(i, 1)} disabled={acting || i === ordered.length - 1} className="rounded-md p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label="Move down">
+                                      <Icon name="chevronDown" className="h-3.5 w-3.5" />
+                                    </button>
+                                  </>
+                                )}
+                                {b.boxerAId && b.boxerBId && (
+                                  <button type="button" onClick={() => swap(b)} disabled={acting} className="rounded-md px-1.5 py-1 text-[10px] font-bold text-slate-500 hover:bg-slate-100 disabled:opacity-30">
+                                    Swap
+                                  </button>
+                                )}
+                                <button type="button" onClick={() => deleteBout(b)} disabled={acting} className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30" aria-label="Delete bout">
+                                  <Icon name="close" className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <ol className="divide-y divide-slate-100">
+                  {visible.map((b, vi) => {
+                    const i = ordered.indexOf(b)
+                    const prevCat = vi > 0 ? visible[vi - 1].category?.weight || '' : null
+                    const cat = b.category?.weight || ''
+                    const showHeader = !weight && !q && cat !== prevCat
+                    return (
+                      <Fragment key={b._id}>
+                        {showHeader && (
+                          <li className="flex items-center gap-2 bg-slate-50/80 px-5 py-1.5">
+                            <Icon name="scale" className="h-3 w-3 text-slate-400" />
+                            <span className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">{cat || 'Open / uncategorised'}</span>
+                            <span className="h-px flex-1 bg-slate-200" />
+                            <span className="text-[10px] font-bold text-slate-400 tabular-nums">{boutsPerWeight[cat] || 0} bouts</span>
+                          </li>
+                        )}
+                        <BoutCard
+                          bout={b}
+                          index={i}
+                          total={ordered.length}
+                          onEditBoxer={openEditBoxer}
+                          onRemoveBoxer={removeBoxer}
+                          onSwap={swap}
+                          onMove={move}
+                          onDeleteBout={deleteBout}
+                          onAddBoxer={openAssign}
+                          onSaveTiming={saveTiming}
+                          disabled={acting}
+                          canReorder={!q}
+                          isPro={isPro}
+                        />
+                      </Fragment>
+                    )
+                  })}
+                </ol>
+              )}
+            </div>
           )}
         </div>
 
         {/* Side intelligence */}
         <div className="space-y-4">
-          <Card className="overflow-hidden">
-            <div className="border-b border-slate-100 px-5 py-4">
-              <h3 className="text-sm font-bold text-slate-900">Draw readiness</h3>
-              <p className="mt-0.5 text-[11px] text-slate-500">Corner coverage across the card</p>
-            </div>
-            <div className="flex items-center gap-4 px-5 py-4">
-              <RadialProgress value={readiness} label="ready" size={112} stroke={10} color="#2563eb" />
-              <div className="min-w-0 flex-1">
-                <MetricRow label="Both corners" value={`${readyCount}/${ordered.length}`} tone="blue" />
-                <MetricRow label="Bye slots" value={byeCount} tone={byeCount ? 'amber' : 'emerald'} />
-                <MetricRow label="Completed" value={completedCount} tone="emerald" />
+          <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 p-5 text-white shadow-lg shadow-slate-900/10">
+            <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-brand-500/30 blur-3xl" />
+            <p className="relative text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Draw readiness · {scopeLabel}</p>
+            <div className="relative mt-3 flex items-center gap-5">
+              <RadialProgress value={readiness} label="ready" size={108} stroke={10} color="#38bdf8" dark />
+              <div className="min-w-0 flex-1 space-y-2">
+                {[
+                  { label: 'Both corners', value: `${readyCount}/${ordered.length}`, tone: 'text-sky-300' },
+                  { label: 'Open byes', value: byeCount, tone: byeCount ? 'text-amber-300' : 'text-emerald-300' },
+                  { label: 'Completed', value: completedCount, tone: 'text-emerald-300' },
+                  { label: 'Unplaced', value: unplaced.length, tone: unplaced.length ? 'text-amber-300' : 'text-emerald-300' },
+                ].map((m) => (
+                  <div key={m.label} className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-400">{m.label}</span>
+                    <span className={cn('font-black tabular-nums', m.tone)}>{m.value}</span>
+                  </div>
+                ))}
               </div>
             </div>
-          </Card>
+          </section>
 
           <Card className="overflow-hidden">
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Unplaced boxers</h3>
-                <p className="mt-0.5 text-[11px] text-slate-500">Eligible, not in this draw</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">Eligible in scope, not on the card</p>
               </div>
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black text-slate-600">{unplaced.length}</span>
+              <span className={cn('rounded-full px-2.5 py-1 text-[10px] font-black tabular-nums', unplaced.length ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700')}>{unplaced.length}</span>
             </div>
             <div className="px-3 py-3">
               {unplaced.length === 0 ? (
-                <p className="px-2 py-4 text-center text-[11px] font-medium text-slate-400">
-                  Every eligible boxer is on the card.
-                </p>
+                <div className="flex flex-col items-center gap-2 px-2 py-5 text-center">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                    <Icon name="check" className="h-4 w-4" />
+                  </span>
+                  <p className="text-[11px] font-medium text-slate-500">Every eligible boxer is on the card.</p>
+                </div>
               ) : (
-                <ul className="max-h-64 space-y-1 overflow-y-auto pr-1">
-                  {unplaced.map((r) => (
-                    <li
-                      key={r._id}
-                      className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 transition hover:bg-slate-50"
-                    >
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-slate-700 to-slate-950 text-[9px] font-bold text-white">
-                        {initials(r.boxerId?.fullName)}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[11px] font-bold text-slate-800">{r.boxerId?.fullName || 'Boxer'}</span>
-                        <span className="block truncate text-[10px] text-slate-400">
-                          {r.category?.weight || 'No weight'} · {r.clubName || r.clubId?.name || 'Unattached'}
+                <>
+                  <ul className="max-h-72 space-y-1 overflow-y-auto pr-1">
+                    {unplaced.map((r) => (
+                      <li key={r._id} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 transition hover:bg-slate-50">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-slate-700 to-slate-950 text-[9px] font-bold text-white">
+                          {initials(r.boxerId?.fullName)}
                         </span>
-                      </span>
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
-                    </li>
-                  ))}
-                </ul>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[11px] font-bold text-slate-800">{r.boxerId?.fullName || 'Boxer'}</span>
+                          <span className="block truncate text-[10px] text-slate-400">
+                            {r.category?.weight || 'No weight'} · {r.clubName || r.boxerId?.clubName || 'Unattached'}
+                          </span>
+                        </span>
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+                      </li>
+                    ))}
+                  </ul>
+                  <Button size="sm" variant="secondary" className="mt-2 w-full" onClick={openManual}>
+                    Pair these boxers
+                    <Icon name="arrowRight" className="ml-1.5 h-3.5 w-3.5" />
+                  </Button>
+                </>
               )}
             </div>
           </Card>
@@ -1652,10 +1841,10 @@ export default function Draws() {
           <Card className="overflow-hidden">
             <div className="border-b border-slate-100 px-5 py-4">
               <h3 className="text-sm font-bold text-slate-900">Category mix</h3>
-              <p className="mt-0.5 text-[11px] text-slate-500">Bouts per weight class</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">Bouts per weight class in scope</p>
             </div>
             <div className="px-5 py-4">
-              <BarList data={categoryMix} color="#4f46e5" />
+              {categoryMix.length ? <BarList data={categoryMix} color="#4f46e5" /> : <p className="py-4 text-center text-[11px] text-slate-400">No bouts yet.</p>}
             </div>
           </Card>
         </div>

@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { api } from '../../utils/api.js'
+import { useEventWorkspace, prefetchWorkspace } from '../../utils/queryCache.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useToast } from '../../context/ToastContext.jsx'
 import { Button } from '../../components/Button.jsx'
 import { Card } from '../../components/Card.jsx'
-import { Loading, Empty, Spinner } from '../../components/Loading.jsx'
+import { Empty, Spinner } from '../../components/Loading.jsx'
+import { ConsoleSkeleton, LoadError, SyncIndicator, HeroBackdrop, KpiTile, MilestoneTimeline, OverflowMenu, ConsoleTabs, Section } from '../../components/Console.jsx'
 import { StatusBadge, Badge } from '../../components/Badge.jsx'
 import { Modal } from '../../components/Modal.jsx'
 import { Input, Select, Textarea } from '../../components/Field.jsx'
 import TagInput from '../../components/TagInput.jsx'
 import WeightClassEditor from '../../components/WeightClassEditor.jsx'
-import { StatCard } from '../../components/StatCard.jsx'
 import { Icon } from '../../components/Icons.jsx'
-import { DonutChart, BarList, RadialProgress } from '../../components/Charts.jsx'
+import { RadialProgress } from '../../components/Charts.jsx'
 import { cn } from '../../utils/cn.js'
 import ProEventCockpit from './ProEventCockpit.jsx'
 import {
@@ -67,21 +68,6 @@ function initials(name = '') {
   return name.split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?'
 }
 
-function Panel({ title, subtitle, action, children, className, bodyClassName }) {
-  return (
-    <Card className={cn('overflow-hidden', className)}>
-      <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-        <div className="min-w-0">
-          <h3 className="text-sm font-bold text-slate-900">{title}</h3>
-          {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
-        </div>
-        {action}
-      </div>
-      <div className={cn('px-5 py-4', bodyClassName)}>{children}</div>
-    </Card>
-  )
-}
-
 function DetailRow({ label, value, icon }) {
   return (
     <div className="flex items-start justify-between gap-4 py-2.5">
@@ -115,12 +101,37 @@ export default function EventDetail() {
   const { toast } = useToast()
   const canManage = user?.role === 'promoter'
 
-  const [event, setEvent] = useState(null)
-  const [registrations, setRegistrations] = useState(null)
-  const [bouts, setBouts] = useState(null)
-  const [assignedClubs, setAssignedClubs] = useState([])
-  const [directory, setDirectory] = useState([])
-  const [tab, setTab] = useState('overview')
+  // One request loads the whole console (event, entries, clubs, portals,
+  // stats). Cached data paints instantly; a fresh copy loads in the background.
+  const {
+    data: workspace,
+    error: loadError,
+    refreshing,
+    updatedAt,
+    refresh,
+    mutate,
+  } = useEventWorkspace(id, 'detail')
+  const event = workspace?.event || null
+  const registrations = workspace?.registrations || null
+  const assignedClubs = workspace?.assignedClubs || []
+  const directory = workspace?.directory || []
+  const portals = workspace?.portals || null
+  const setAssignedClubs = (clubs) => mutate((prev) => ({ ...prev, assignedClubs: clubs }))
+  const setPortals = (links) => mutate((prev) => ({ ...prev, portals: links }))
+  const [tab, setTab] = useState(() => {
+    try {
+      return sessionStorage.getItem(`bmx:event-tab:${id}`) || 'overview'
+    } catch {
+      return 'overview'
+    }
+  })
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(`bmx:event-tab:${id}`, tab)
+    } catch {
+      // ignore
+    }
+  }, [id, tab])
 
   const [actionReg, setActionReg] = useState(null)
   const [action, setAction] = useState('')
@@ -149,7 +160,6 @@ export default function EventDetail() {
   const [editWeightClasses, setEditWeightClasses] = useState([])
   const [editAgeCategories, setEditAgeCategories] = useState([])
 
-  const [portals, setPortals] = useState(null)
   const [portalBusy, setPortalBusy] = useState(null)
 
   const [assignClubOpen, setAssignClubOpen] = useState(false)
@@ -182,16 +192,18 @@ export default function EventDetail() {
   const [ageFilter, setAgeFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
 
+  // After any change, reload the workspace in the background. The current data
+  // stays on screen until the fresh copy arrives, so nothing flashes.
   const load = () => {
-    api(`/events?id=${id}`).then((d) => setEvent(d.event)).catch(() => {})
-    api(`/registrations?eventId=${id}`).then((d) => setRegistrations(d.registrations)).catch(() => {})
-    api(`/bouts?eventId=${id}`).then((d) => setBouts(d.bouts)).catch(() => setBouts([]))
-    api(`/role-links?eventId=${id}`).then((d) => setPortals(d.links)).catch(() => setPortals([]))
-    api(`/event-clubs?eventId=${id}`).then((d) => setAssignedClubs(d.clubs || [])).catch(() => setAssignedClubs([]))
-    api('/clubs').then((d) => setDirectory(d.clubs || [])).catch(() => setDirectory([]))
+    refresh().catch(() => {})
   }
 
-  useEffect(load, [id])
+  // Warm the draw room so opening it is instant.
+  useEffect(() => {
+    if (!canManage || !event || event.eventType === 'professional') return
+    const t = setTimeout(() => prefetchWorkspace(id, 'draws'), 600)
+    return () => clearTimeout(t)
+  }, [id, canManage, event])
 
   useEffect(() => {
     if (!boxerModal || !boxerClubId) {
@@ -266,7 +278,8 @@ export default function EventDetail() {
   const pendingCount = regs.filter((r) => ['pending_approval', 'needs_correction'].includes(r.status)).length
   const eligibleCount = regs.filter((r) => ['eligible', 'completed'].includes(r.status)).length
   const weighedCount = regs.filter((r) => r.weighIn?.status === 'successful').length
-  const boutCount = bouts ? bouts.length : 0
+  const boutCount = workspace?.stats?.boutCount || 0
+  const completedBouts = workspace?.stats?.completedBouts || 0
   const countdown = event ? daysUntil(event.eventDate) : null
 
   const clubGroups = useMemo(() => {
@@ -285,22 +298,6 @@ export default function EventDetail() {
     })
     return [...groups.values()].sort((a, b) => b.boxers.length - a.boxers.length || a.name.localeCompare(b.name))
   }, [assignedClubs, regs])
-
-  const statusBuckets = [
-    { label: 'Pending review', value: regs.filter((r) => ['pending_approval', 'needs_correction'].includes(r.status)).length, color: '#f59e0b' },
-    { label: 'Cleared to compete', value: regs.filter((r) => ['eligible', 'completed'].includes(r.status)).length, color: '#10b981' },
-    { label: 'In processing', value: regs.filter((r) => ['registered', 'approved', 'awaiting_weighin', 'weighed'].includes(r.status)).length, color: '#3b82f6' },
-    { label: 'Other', value: regs.filter((r) => !['pending_approval', 'needs_correction', 'eligible', 'completed', 'registered', 'approved', 'awaiting_weighin', 'weighed'].includes(r.status)).length, color: '#94a3b8' },
-  ].filter((d) => d.value > 0)
-
-  const weightDist = useMemo(() => {
-    const counts = regs.reduce((acc, r) => {
-      const w = r.category?.weight || 'Unclassified'
-      acc[w] = (acc[w] || 0) + 1
-      return acc
-    }, {})
-    return Object.entries(counts).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value).slice(0, 6)
-  }, [regs])
 
   const genderSplit = useMemo(() => {
     const male = regs.filter((r) => r.boxerId?.gender === 'M').length
@@ -405,24 +402,32 @@ export default function EventDetail() {
     }
   }
 
+  // Optimistic: flip the UI first, then confirm with the server.
+  const patchEventLocally = (patch) =>
+    mutate((prev) => (prev ? { ...prev, event: { ...prev.event, ...patch } } : prev))
+
   const toggleRegistration = async (open) => {
+    patchEventLocally({ registrationOpen: open })
     try {
       await api(`/events/update?id=${id}`, { method: 'PATCH', body: { registrationOpen: open } })
       toast(open ? 'Registration opened' : 'Registration closed')
       load()
     } catch (err) {
       toast(err.message, 'error')
+      load()
     }
   }
 
   const changeStatus = async (status) => {
+    const registrationOpen = status === 'open' || status === 'in_progress'
+    patchEventLocally({ status, registrationOpen })
     try {
-      const registrationOpen = status === 'open' || status === 'in_progress'
       await api(`/events/update?id=${id}`, { method: 'PATCH', body: { status, registrationOpen } })
       toast(`Event status set to ${status.replace('_', ' ')}`)
       load()
     } catch (err) {
       toast(err.message, 'error')
+      load()
     }
   }
 
@@ -886,8 +891,12 @@ export default function EventDetail() {
     return parts
   }
 
-  if (!event) return <Loading />
-  if (!registrations) return <Loading />
+  if (!event || !registrations) {
+    if (loadError) {
+      return <LoadError error={loadError} onRetry={load} onBack={() => navigate('/app/events')} />
+    }
+    return <ConsoleSkeleton />
+  }
 
   // Professional fight nights get a completely separate, promoter-managed
   // cockpit: roster built by the manager, manual fight card, no registrations.
@@ -895,63 +904,131 @@ export default function EventDetail() {
     return <ProEventCockpit event={event} canManage={canManage} />
   }
 
+  // Validate a tab restored from the session against what this user can see.
   const tabs = [
     { id: 'overview', label: 'Overview', icon: 'grid' },
-    ...(canManage && !isPro ? [{ id: 'clubs', label: 'Clubs', icon: 'clubs', count: clubGroups.length }] : []),
-    ...(canManage ? [{ id: 'boxers', label: isPro ? 'Pro Roster' : 'Boxers', icon: 'boxers', count: regs.length }] : []),
-    ...(canManage && isPro ? [{ id: 'fightcard', label: 'Fight Card', icon: 'trophy' }] : []),
-    ...(isPro ? [] : [{ id: 'registrations', label: 'Approvals', icon: 'checkCircle', count: pendingCount || undefined, attention: pendingCount > 0 }]),
-    { id: 'weighins', label: 'Weigh-In', icon: 'scale', count: `${weighedCount}/${regs.length}` },
+    ...(canManage ? [{ id: 'clubs', label: 'Clubs', icon: 'clubs', count: clubGroups.length }] : []),
+    ...(canManage ? [{ id: 'boxers', label: 'Boxers', icon: 'boxers', count: regs.length }] : []),
+    { id: 'registrations', label: 'Approvals', icon: 'checkCircle', count: pendingCount || undefined, attention: pendingCount > 0 },
+    { id: 'weighins', label: 'Weigh-in', icon: 'scale', count: `${weighedCount}/${regs.length}` },
     ...(canManage ? [{ id: 'portals', label: 'Portals', icon: 'shield' }] : []),
   ]
+  const activeTab = tabs.some((t) => t.id === tab) ? tab : 'overview'
+
+  // ---- Derived overview data ----------------------------------------------
+  const NOT_APPROVED = ['registered', 'pending_approval', 'needs_correction', 'rejected']
+  const approvedCount = regs.filter((r) => !NOT_APPROVED.includes(r.status)).length
+  const rejectedCount = regs.filter((r) => r.status === 'rejected' || r.status === 'not_eligible').length
+  const pctOf = (n) => (regs.length ? Math.round((n / regs.length) * 100) : 0)
+
+  const funnel = [
+    { label: 'Entered', value: regs.length, color: 'bg-slate-800', hint: 'All entries' },
+    { label: 'Approved', value: approvedCount, color: 'bg-brand-600', hint: `${pendingCount} waiting on you` },
+    ...(event.requireWeighIn !== false ? [{ label: 'Weighed in', value: weighedCount, color: 'bg-violet-600', hint: `${Math.max(approvedCount - weighedCount, 0)} still to weigh` }] : []),
+    { label: 'Cleared to fight', value: eligibleCount, color: 'bg-emerald-600', hint: rejectedCount ? `${rejectedCount} rejected / ineligible` : 'Ready for the draw' },
+  ]
+
+  const readinessParts = [approvalPct, event.requireWeighIn !== false ? weighPct : null, boutCount > 0 ? 100 : 0].filter((v) => v !== null)
+  const readiness = readinessParts.length ? Math.round(readinessParts.reduce((a, b) => a + b, 0) / readinessParts.length) : 0
+  const daysLeft = event.eventDate
+    ? Math.round((new Date(event.eventDate).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000)
+    : null
+
+  // Weight class matrix: one row per class with gender split and weigh-in.
+  const weightRows = (() => {
+    const rows = new Map()
+    const ensure = (label) => {
+      if (!rows.has(label)) rows.set(label, { label, total: 0, male: 0, female: 0, weighed: 0 })
+      return rows.get(label)
+    }
+    eventWeightLabels.forEach((l) => ensure(l))
+    regs.forEach((r) => {
+      const raw = regWeight(r)
+      const match = raw ? eventWeightLabels.find((l) => weightMeta.canonical(l) === weightMeta.canonical(raw)) : null
+      const row = ensure(match || raw || 'Unclassified')
+      row.total += 1
+      if (r.boxerId?.gender === 'F') row.female += 1
+      else row.male += 1
+      if (r.weighIn?.status === 'successful') row.weighed += 1
+    })
+    return [...rows.values()]
+  })()
+  const maxWeightRow = Math.max(1, ...weightRows.map((r) => r.total))
+
+  const actions = [
+    pendingCount > 0 && {
+      tone: 'amber', icon: 'checkCircle', title: `Review ${pendingCount} pending entr${pendingCount === 1 ? 'y' : 'ies'}`,
+      text: 'Clubs are waiting for your approval decision.', cta: 'Open approvals', go: () => setTab('registrations'),
+    },
+    canManage && assignedClubs.length === 0 && {
+      tone: 'blue', icon: 'clubs', title: 'Assign your first club',
+      text: 'Boxers are entered under clubs assigned to this event.', cta: 'Assign club', go: () => setTab('clubs'),
+    },
+    event.requireWeighIn !== false && approvedCount > weighedCount && {
+      tone: 'violet', icon: 'scale', title: `${approvedCount - weighedCount} boxer${approvedCount - weighedCount === 1 ? '' : 's'} still to weigh in`,
+      text: event.weighInDate ? `Weigh-in ${fmtDate(event.weighInDate)}.` : 'No weigh-in date set yet.', cta: 'Weigh-in desk', go: () => setTab('weighins'),
+    },
+    canManage && boutCount === 0 && eligibleCount >= 2 && {
+      tone: 'emerald', icon: 'trophy', title: 'Build the draw',
+      text: `${eligibleCount} boxers are cleared and ready to be paired.`, cta: 'Open draw room', go: () => navigate(`/app/events/${id}/draws`),
+    },
+    canManage && !event.public && {
+      tone: 'slate', icon: 'globe', title: 'Event is hidden from the public site',
+      text: 'Fans and clubs cannot find it until you publish it.', cta: 'Edit visibility', go: openEdit,
+    },
+    canManage && (portals || []).length === 0 && {
+      tone: 'slate', icon: 'shield', title: 'No staff portals yet',
+      text: 'Give judges, officials and the MC read-only access.', cta: 'Set up portals', go: () => setTab('portals'),
+    },
+  ].filter(Boolean)
+
+  const ACTION_TONES = {
+    amber: 'bg-amber-50 text-amber-600 ring-amber-200',
+    blue: 'bg-brand-50 text-brand-600 ring-brand-200',
+    violet: 'bg-violet-50 text-violet-600 ring-violet-200',
+    emerald: 'bg-emerald-50 text-emerald-600 ring-emerald-200',
+    slate: 'bg-slate-100 text-slate-600 ring-slate-200',
+  }
 
   return (
-    <div className="space-y-5">
-      {/* Hero */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 px-5 py-6 text-white shadow-[0_30px_80px_-45px_rgba(2,6,23,0.9)] sm:px-7 sm:py-8">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage:
-              'linear-gradient(rgba(255,255,255,.7) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.7) 1px, transparent 1px)',
-            backgroundSize: '44px 44px',
-          }}
-        />
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand-500/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 left-1/4 h-80 w-80 rounded-full bg-indigo-500/15 blur-3xl" />
+    <div className="space-y-5 animate-fade">
+      {refreshing && (
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden">
+          <div className="h-full w-1/3 animate-[shimmer_1s_infinite] bg-gradient-to-r from-transparent via-brand-500 to-transparent" />
+        </div>
+      )}
 
+      {/* Hero */}
+      <section className="relative overflow-hidden rounded-3xl bg-[#070d1c] px-5 py-6 text-white shadow-[0_30px_80px_-45px_rgba(2,6,23,0.9)] ring-1 ring-white/5 sm:px-7 sm:py-7">
+        <HeroBackdrop />
         <div className="relative z-10">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              onClick={() => navigate('/app/events')}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-[11px] font-bold text-slate-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/10 hover:text-white"
-            >
-              <Icon name="chevronRight" className="h-3.5 w-3.5 rotate-180" />
-              All events
-            </button>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-300 ring-1 ring-inset ring-white/10">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
-                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                </span>
-                Live event console
-              </span>
-            </div>
+            <nav className="flex min-w-0 items-center gap-1.5 text-[11px] font-bold text-slate-400" aria-label="Breadcrumb">
+              <button onClick={() => navigate('/app/events')} className="rounded-md px-1.5 py-0.5 transition hover:bg-white/10 hover:text-white">
+                Events
+              </button>
+              <Icon name="chevronRight" className="h-3 w-3 shrink-0 text-slate-600" />
+              <span className="truncate text-slate-200">{event.name}</span>
+            </nav>
+            <SyncIndicator refreshing={refreshing} updatedAt={updatedAt} onRefresh={load} />
           </div>
 
           <div className="mt-5 flex flex-wrap items-end justify-between gap-5">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-[26px] font-black leading-tight tracking-tight sm:text-4xl">{event.name}</h1>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-500/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-brand-200 ring-1 ring-inset ring-brand-400/30">
+                  <Icon name="medal" className="h-3 w-3" />
+                  Amateur tournament
+                </span>
                 <StatusBadge status={event.status} />
-                {isPro && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-white shadow-sm">
-                    <Icon name="trophy" className="h-3 w-3" />
-                    Pro fight night
+                {event.public && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300 ring-1 ring-inset ring-emerald-400/25">
+                    <Icon name="globe" className="h-3 w-3" />
+                    Public
                   </span>
                 )}
               </div>
+              <h1 className="mt-3 text-[28px] font-black leading-[1.05] tracking-tight sm:text-[40px]">{event.name}</h1>
               <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-slate-300 sm:text-sm">
                 <span className="inline-flex items-center gap-1.5">
                   <Icon name="calendar" className="h-4 w-4 text-slate-500" />
@@ -969,10 +1046,10 @@ export default function EventDetail() {
                         ? 'bg-white/10 text-slate-400'
                         : countdown === 'Today'
                           ? 'bg-emerald-400/15 text-emerald-300 ring-1 ring-inset ring-emerald-400/30'
-                          : 'bg-blue-400/15 text-blue-200 ring-1 ring-inset ring-blue-400/30'
+                          : 'bg-sky-400/15 text-sky-200 ring-1 ring-inset ring-sky-400/30'
                     )}
                   >
-                    {countdown === 'Passed' ? 'Event passed' : countdown === 'Today' ? 'Event is today' : `In ${countdown}`}
+                    {countdown === 'Passed' ? 'Event passed' : countdown === 'Today' ? 'Fight night is today' : `Fight night in ${countdown}`}
                   </span>
                 )}
               </div>
@@ -980,185 +1057,322 @@ export default function EventDetail() {
 
             <div className="flex flex-wrap items-center gap-2">
               {canManage && (
-                <select
-                  value={event.status}
-                  onChange={(e) => changeStatus(e.target.value)}
-                  className="h-9 rounded-xl border border-white/15 bg-white/10 px-3 pr-8 text-xs font-bold text-white backdrop-blur-sm focus:border-white/30 focus:outline-none focus:ring-2 focus:ring-white/20 [&>option]:text-slate-900"
-                >
-                  <option value="draft">Draft</option>
-                  <option value="open">Open</option>
-                  <option value="closed">Closed</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="completed">Completed</option>
-                  <option value="archived">Archived</option>
-                </select>
+                <label className="relative">
+                  <span className="sr-only">Event status</span>
+                  <select
+                    value={event.status}
+                    onChange={(e) => changeStatus(e.target.value)}
+                    className="h-9 appearance-none rounded-xl border border-white/15 bg-white/10 pl-3 pr-8 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/15 focus:border-white/30 focus:outline-none focus:ring-2 focus:ring-white/20 [&>option]:text-slate-900"
+                  >
+                    <option value="draft">Draft</option>
+                    <option value="open">Open</option>
+                    <option value="closed">Closed</option>
+                    <option value="in_progress">In progress</option>
+                    <option value="completed">Completed</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                  <Icon name="chevronDown" className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                </label>
               )}
-              <Button variant="secondary" size="sm" className="h-9 border-white/15 bg-white/10 text-white hover:bg-white/15" onClick={() => navigate(`/app/events/${id}/draws`)}>
-                <Icon name="trophy" className="mr-1.5 h-3.5 w-3.5" />
-                Draws
-              </Button>
-              <Button variant="secondary" size="sm" className="h-9 border-white/15 bg-white/10 text-white hover:bg-white/15" onClick={() => navigate(`/app/events/${id}/results`)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="h-9 border-white/15 bg-white/10 text-white hover:bg-white/15"
+                onClick={() => navigate(`/app/events/${id}/results`)}
+              >
                 <Icon name="activity" className="mr-1.5 h-3.5 w-3.5" />
                 Results
               </Button>
               {canManage && (
-                <>
-                  <Button variant="secondary" size="sm" className="h-9 border-white/15 bg-white/10 text-white hover:bg-white/15" onClick={openEdit}>
-                    <Icon name="settings" className="mr-1.5 h-3.5 w-3.5" />
-                    Edit
-                  </Button>
-                  <button
-                    onClick={handleDelete}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-rose-300 transition hover:bg-rose-500/15 hover:text-rose-200"
-                  >
-                    <Icon name="close" className="h-3.5 w-3.5" />
-                    Delete
-                  </button>
-                </>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-9 border-white text-slate-900 shadow-lg shadow-black/20"
+                  onMouseEnter={() => prefetchWorkspace(id, 'draws')}
+                  onClick={() => navigate(`/app/events/${id}/draws`)}
+                >
+                  <Icon name="trophy" className="mr-1.5 h-3.5 w-3.5" />
+                  Draw room
+                </Button>
+              )}
+              {canManage && (
+                <OverflowMenu
+                  items={[
+                    { label: 'Edit event', hint: 'Dates, venue, categories, rules', icon: 'settings', onClick: openEdit },
+                    { label: 'Copy registration link', icon: 'external', onClick: copyRegistration },
+                    { label: 'Download boxer report', hint: 'PDF of every entry', icon: 'download', onClick: downloadReport },
+                    { divider: true, key: 'd1' },
+                    { label: 'Delete event', icon: 'close', danger: true, onClick: handleDelete, disabled: busy },
+                  ]}
+                />
               )}
             </div>
           </div>
 
-          {/* Inline health strip */}
-          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {[
-              { label: 'Entries', value: regs.length, hint: `${pendingCount} awaiting review` },
-              { label: 'Clubs', value: clubGroups.length, hint: `${assignedClubs.length} officially assigned` },
-              { label: 'Weigh-in', value: `${weighPct}%`, hint: `${weighedCount} of ${regs.length} complete` },
-              { label: 'Bouts drawn', value: boutCount, hint: 'Current fight card' },
-            ].map((s) => (
-              <div key={s.label} className="rounded-2xl border border-white/[0.08] bg-white/[0.045] px-4 py-3 backdrop-blur-sm">
-                <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">{s.label}</p>
-                <p className="mt-1 text-xl font-black leading-none text-white">{s.value}</p>
-                <p className="mt-1 truncate text-[10px] font-medium text-slate-400">{s.hint}</p>
-              </div>
-            ))}
+          <MilestoneTimeline
+            steps={[
+              { label: 'Registration opens', short: 'Opens', date: event.registrationOpens },
+              { label: 'Entry deadline', short: 'Deadline', date: event.registrationDeadline },
+              { label: 'Weigh-in', date: event.weighInDate },
+              { label: 'Fight night', short: 'Fight', date: event.eventDate },
+            ]}
+          />
+
+          <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+            <KpiTile
+              label="Entries"
+              icon="registrations"
+              value={regs.length}
+              sub={pendingCount ? `${pendingCount} awaiting review` : 'All reviewed'}
+              pct={approvalPct}
+              tone="blue"
+              onClick={canManage ? () => setTab('boxers') : undefined}
+            />
+            <KpiTile
+              label="Clubs"
+              icon="clubs"
+              value={clubGroups.length}
+              sub={`${assignedClubs.length} officially assigned`}
+              onClick={canManage ? () => setTab('clubs') : undefined}
+            />
+            <KpiTile
+              label="Weigh-in"
+              icon="scale"
+              value={`${weighPct}%`}
+              sub={`${weighedCount} of ${regs.length} weighed`}
+              pct={weighPct}
+              tone="violet"
+              onClick={() => setTab('weighins')}
+            />
+            <KpiTile
+              label="Bouts drawn"
+              icon="trophy"
+              value={boutCount}
+              sub={boutCount ? `${completedBouts} completed` : 'No draw yet'}
+              pct={boutCount ? Math.round((completedBouts / boutCount) * 100) : 0}
+              tone="emerald"
+              onClick={canManage ? () => navigate(`/app/events/${id}/draws`) : undefined}
+            />
           </div>
         </div>
       </section>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-sm">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={cn(
-              'flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-all',
-              tab === t.id
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
-            )}
-          >
-            <Icon name={t.icon} className={cn('h-4 w-4', tab === t.id ? 'text-white' : 'text-slate-400')} />
-            {t.label}
-            {t.count !== undefined && (
-              <span
-                className={cn(
-                  'rounded-full px-1.5 py-0.5 text-[10px] font-black leading-none',
-                  tab === t.id
-                    ? 'bg-white/15 text-white'
-                    : t.attention
-                      ? 'bg-amber-100 text-amber-700'
-                      : 'bg-slate-100 text-slate-500'
-                )}
-              >
-                {t.count}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      <ConsoleTabs
+        tabs={tabs}
+        active={activeTab}
+        onChange={setTab}
+        right={
+          canManage && (
+            <Button size="sm" variant="secondary" className="h-8" onClick={openBoxerModal}>
+              <Icon name="usersPlus" className="mr-1.5 h-3.5 w-3.5" />
+              Assign boxer
+            </Button>
+          )
+        }
+      />
 
-      {tab === 'overview' && (
+      {activeTab === 'overview' && (
         <div className="grid gap-4 xl:grid-cols-3">
           <div className="space-y-4 xl:col-span-2">
-            <div className="grid gap-4 md:grid-cols-3">
-              <StatCard
-                label="Total entries"
-                value={regs.length}
-                sub={pendingCount ? `${pendingCount} pending approval` : 'All reviewed'}
-                icon={<Icon name="registrations" className="h-5 w-5" />}
-                tone="brand"
-              />
-              <StatCard
-                label="Cleared to compete"
-                value={eligibleCount}
-                sub={`${approvalPct}% of entries processed`}
-                icon={<Icon name="checkCircle" className="h-5 w-5" />}
-                tone="emerald"
-              />
-              <StatCard
-                label="Weigh-in complete"
-                value={`${weighedCount}/${regs.length}`}
-                sub={`${weighPct}% of the roster`}
-                icon={<Icon name="scale" className="h-5 w-5" />}
-                tone="violet"
-              />
-            </div>
+            {/* Action centre */}
+            <Section
+              title="Action centre"
+              subtitle={actions.length ? `${actions.length} thing${actions.length === 1 ? '' : 's'} need attention before fight night` : 'Everything is on track'}
+              icon="zap"
+              bodyClassName="p-2"
+            >
+              {actions.length === 0 ? (
+                <div className="flex items-center gap-3 rounded-xl bg-emerald-50/70 px-4 py-4">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500 text-white">
+                    <Icon name="check" className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold text-emerald-900">All clear</p>
+                    <p className="text-xs text-emerald-700">Entries are reviewed, weigh-ins are done and the draw is built.</p>
+                  </div>
+                </div>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {actions.map((a) => (
+                    <li key={a.title}>
+                      <button
+                        type="button"
+                        onClick={a.go}
+                        className="group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-slate-50"
+                      >
+                        <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset', ACTION_TONES[a.tone])}>
+                          <Icon name={a.icon} className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] font-bold text-slate-900">{a.title}</span>
+                          <span className="block truncate text-[11px] text-slate-500">{a.text}</span>
+                        </span>
+                        <span className="hidden shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-slate-500 transition group-hover:bg-white group-hover:text-brand-700 group-hover:shadow-sm sm:inline-flex">
+                          {a.cta}
+                          <Icon name="arrowRight" className="h-3.5 w-3.5" />
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
 
-            <div className="grid gap-4 lg:grid-cols-5">
-              <Panel className="lg:col-span-3" title="Entry pipeline" subtitle="Where every boxer currently sits" bodyClassName="px-5 py-5">
-                <div className="flex flex-wrap items-center gap-6">
-                  <DonutChart data={statusBuckets} centerLabel="Entries" centerValue={regs.length} size={164} thickness={15} />
-                  <div className="min-w-[180px] flex-1 space-y-2.5">
-                    {statusBuckets.length === 0 && <p className="text-xs text-slate-400">No entries yet.</p>}
-                    {statusBuckets.map((b) => (
-                      <div key={b.label} className="flex items-center gap-2.5">
-                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: b.color }} />
-                        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-600">{b.label}</span>
-                        <span className="text-xs font-black text-slate-900">{b.value}</span>
+            {/* Entry funnel */}
+            <Section
+              title="Entry pipeline"
+              subtitle="How far every entry has progressed"
+              icon="activity"
+              action={<span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black text-slate-600 tabular-nums">{regs.length} total</span>}
+            >
+              {regs.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-400">No entries yet. Share the registration link to get started.</p>
+              ) : (
+                <div className="space-y-3.5">
+                  {funnel.map((stage, i) => {
+                    const pct = pctOf(stage.value)
+                    const prev = i > 0 ? funnel[i - 1].value : null
+                    const conv = prev ? Math.round((stage.value / prev) * 100) : null
+                    return (
+                      <div key={stage.label} className="grid grid-cols-[110px_1fr_auto] items-center gap-3 sm:grid-cols-[140px_1fr_auto]">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-slate-800">{stage.label}</p>
+                          <p className="truncate text-[10px] text-slate-400">{stage.hint}</p>
+                        </div>
+                        <div className="h-7 overflow-hidden rounded-lg bg-slate-100">
+                          <div
+                            className={cn('flex h-full items-center justify-end rounded-lg px-2 text-[10px] font-black text-white transition-all duration-700', stage.color)}
+                            style={{ width: `${Math.max(pct, stage.value ? 6 : 0)}%` }}
+                          >
+                            {pct >= 12 ? `${pct}%` : ''}
+                          </div>
+                        </div>
+                        <div className="w-16 text-right">
+                          <p className="text-sm font-black text-slate-900 tabular-nums">{stage.value}</p>
+                          {conv !== null && <p className="text-[10px] font-semibold text-slate-400 tabular-nums">{conv}% step</p>}
+                        </div>
                       </div>
-                    ))}
-                    <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
-                        <span>Approval progress</span>
-                        <span>{approvalPct}%</span>
-                      </div>
-                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                        <div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-indigo-500 transition-all duration-700" style={{ width: `${approvalPct}%` }} />
-                      </div>
-                    </div>
-                  </div>
+                    )
+                  })}
                 </div>
-              </Panel>
-
-              <Panel className="lg:col-span-2" title="Operations readiness" subtitle="Live event checklist">
-                <div className="flex items-center justify-around gap-2">
-                  <RadialProgress value={weighPct} label="weighed" size={116} stroke={10} color="#7c3aed" />
-                  <RadialProgress value={approvalPct} label="cleared" size={116} stroke={10} color="#059669" />
-                </div>
-                <div className="mt-4 grid grid-cols-2 gap-2">
-                  <div className="rounded-xl bg-slate-50 px-3 py-2 text-center">
-                    <p className="text-lg font-black text-slate-900">{genderSplit.male}</p>
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Male</p>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 px-3 py-2 text-center">
-                    <p className="text-lg font-black text-slate-900">{genderSplit.female}</p>
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Female</p>
-                  </div>
-                </div>
-              </Panel>
-            </div>
+              )}
+            </Section>
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <Panel title="Event details" subtitle="Schedule and venue" bodyClassName="px-5 py-1">
-                <dl className="divide-y divide-slate-100 text-sm">
-                  <DetailRow label="Event date" value={fmtDate(event.eventDate)} icon="calendar" />
+              {/* Weight class matrix */}
+              <Section
+                title="Weight classes"
+                subtitle="Entries per class · male / female · weighed"
+                icon="scale"
+                bodyClassName="px-0 py-0"
+              >
+                {weightRows.length === 0 ? (
+                  <p className="px-5 py-8 text-center text-xs text-slate-400">No weight classes configured.</p>
+                ) : (
+                  <div className="max-h-[340px] overflow-y-auto overflow-x-hidden">
+                    <table className="w-full table-fixed text-left text-xs">
+                      <thead className="sticky top-0 bg-white/95 backdrop-blur">
+                        <tr className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                          <th className="py-2.5 pl-5 pr-2">Class</th>
+                          <th className="w-9 px-1 py-2.5 text-center">M</th>
+                          <th className="w-9 px-1 py-2.5 text-center">F</th>
+                          <th className="w-[76px] py-2.5 pl-1 pr-5 text-right">Weighed</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-50">
+                        {weightRows.map((row) => (
+                          <tr key={row.label} className="transition hover:bg-slate-50/70">
+                            <td className="py-2.5 pl-5 pr-2">
+                              <button
+                                type="button"
+                                disabled={!canManage}
+                                onClick={() => {
+                                  setWeightFilter(weightMeta.options.find((o) => weightMeta.canonical(o) === weightMeta.canonical(row.label)) || 'all')
+                                  setTab('boxers')
+                                }}
+                                className="block w-full text-left disabled:cursor-default"
+                              >
+                                <span className="flex items-center justify-between gap-2">
+                                  <span className="truncate font-bold text-slate-800">{row.label}</span>
+                                  <span className="font-black text-slate-900 tabular-nums">{row.total}</span>
+                                </span>
+                                <span className="mt-1 block h-1 overflow-hidden rounded-full bg-slate-100">
+                                  <span className="block h-full rounded-full bg-gradient-to-r from-brand-500 to-indigo-500" style={{ width: `${(row.total / maxWeightRow) * 100}%` }} />
+                                </span>
+                              </button>
+                            </td>
+                            <td className="px-1 py-2.5 text-center font-semibold text-slate-600 tabular-nums">{row.male || '–'}</td>
+                            <td className="px-1 py-2.5 text-center font-semibold text-slate-600 tabular-nums">{row.female || '–'}</td>
+                            <td className="py-2.5 pl-1 pr-5 text-right">
+                              <span className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums', row.total && row.weighed === row.total ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500')}>
+                                {row.weighed}/{row.total}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Section>
+
+              {/* Club leaderboard */}
+              <Section
+                title="Club participation"
+                subtitle="Entries and weigh-ins by club"
+                icon="clubs"
+                action={canManage ? <button onClick={() => setTab('clubs')} className="text-[11px] font-bold text-brand-600 hover:text-brand-700">Manage</button> : null}
+                bodyClassName="px-3 py-3"
+              >
+                {clubGroups.length === 0 ? (
+                  <p className="px-2 py-8 text-center text-xs text-slate-400">No clubs in this event yet.</p>
+                ) : (
+                  <ol className="max-h-[316px] space-y-1 overflow-y-auto pr-1">
+                    {clubGroups.slice(0, 12).map((g, i) => {
+                      const weighed = g.boxers.filter((r) => r.weighIn?.status === 'successful').length
+                      const max = Math.max(1, clubGroups[0]?.boxers.length || 1)
+                      return (
+                        <li key={g.key} className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-slate-50">
+                          <span className="w-4 text-right text-[10px] font-black text-slate-300 tabular-nums">{i + 1}</span>
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-teal-600 to-emerald-700 text-[10px] font-black text-white">
+                            {initials(g.name)}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center justify-between gap-2">
+                              <span className="truncate text-xs font-bold text-slate-800">{g.name}</span>
+                              <span className="text-xs font-black text-slate-900 tabular-nums">{g.boxers.length}</span>
+                            </span>
+                            <span className="mt-1 flex items-center gap-2">
+                              <span className="h-1 flex-1 overflow-hidden rounded-full bg-slate-100">
+                                <span className="block h-full rounded-full bg-teal-600" style={{ width: `${(g.boxers.length / max) * 100}%` }} />
+                              </span>
+                              <span className="text-[10px] font-semibold text-slate-400 tabular-nums">{weighed} wt</span>
+                            </span>
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                )}
+              </Section>
+            </div>
+
+            {/* Event dossier */}
+            <Section title="Event dossier" subtitle="Schedule, venue and competition setup" icon="flag" bodyClassName="p-0">
+              <div className="grid divide-y divide-slate-100 md:grid-cols-2 md:divide-x md:divide-y-0">
+                <dl className="divide-y divide-slate-100 px-5 py-1 text-sm">
+                  <DetailRow label="Fight night" value={fmtDate(event.eventDate)} icon="calendar" />
                   <DetailRow label="Venue" value={event.venue} icon="flag" />
                   <DetailRow label="Location" value={event.location} icon="globe" />
                   <DetailRow label="Weigh-in" value={fmtDate(event.weighInDate)} icon="scale" />
-                  <DetailRow label="Registration deadline" value={fmtDate(event.registrationDeadline)} icon="clock" />
+                  <DetailRow label="Entry deadline" value={fmtDate(event.registrationDeadline)} icon="clock" />
                 </dl>
-              </Panel>
-
-              <Panel title="Competition setup" subtitle="Categories and rules">
-                <div className="space-y-4 text-sm">
+                <div className="space-y-4 px-5 py-4 text-sm">
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Weight categories</p>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Weight categories · {eventWeightClasses.length}</p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {eventWeightClasses.length
-                        ? eventWeightClasses.map((c, i) => <Badge key={eventWeightLabels[i]} tone="outline" className="px-2.5 py-1 text-[11px]">{eventWeightLabels[i]}</Badge>)
+                        ? eventWeightClasses.map((c, i) => <Badge key={eventWeightLabels[i]} tone="outline" className="px-2 py-0.5 text-[10px]">{eventWeightLabels[i]}</Badge>)
                         : <span className="text-xs text-slate-400">Not configured</span>}
                     </div>
                   </div>
@@ -1166,195 +1380,153 @@ export default function EventDetail() {
                     <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Age categories</p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {event.ageCategories?.length
-                        ? event.ageCategories.map((c) => <Badge key={c} tone="outline" className="px-2.5 py-1 text-[11px]">{c}</Badge>)
+                        ? event.ageCategories.map((c) => <Badge key={c} tone="outline" className="px-2 py-0.5 text-[10px]">{c}</Badge>)
                         : <span className="text-xs text-slate-400">Not configured</span>}
                     </div>
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <div className={cn('rounded-xl border px-3 py-2', event.requireWeighIn ? 'border-blue-100 bg-blue-50/60' : 'border-slate-200 bg-slate-50')}>
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Weigh-in</p>
-                      <p className={cn('mt-0.5 text-sm font-bold', event.requireWeighIn ? 'text-blue-700' : 'text-slate-600')}>
-                        {event.requireWeighIn ? 'Required' : 'Not required'}
-                      </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className={cn('rounded-xl border px-3 py-2', event.requireWeighIn ? 'border-violet-100 bg-violet-50/60' : 'border-slate-200 bg-slate-50')}>
+                      <p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">Weigh-in</p>
+                      <p className={cn('mt-0.5 text-xs font-bold', event.requireWeighIn ? 'text-violet-700' : 'text-slate-600')}>{event.requireWeighIn ? 'Required' : 'Not required'}</p>
                     </div>
                     <div className={cn('rounded-xl border px-3 py-2', event.public ? 'border-emerald-100 bg-emerald-50/60' : 'border-slate-200 bg-slate-50')}>
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Public listing</p>
-                      <p className={cn('mt-0.5 text-sm font-bold', event.public ? 'text-emerald-700' : 'text-slate-600')}>
-                        {event.public ? 'Visible' : 'Hidden'}
-                      </p>
+                      <p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">Public listing</p>
+                      <p className={cn('mt-0.5 text-xs font-bold', event.public ? 'text-emerald-700' : 'text-slate-600')}>{event.public ? 'Visible' : 'Hidden'}</p>
                     </div>
                   </div>
                 </div>
-              </Panel>
-            </div>
+              </div>
+              {(event.rules || event.registrationRequirements) && (
+                <div className="grid gap-4 border-t border-slate-100 px-5 py-4 md:grid-cols-2">
+                  {event.rules && (
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Competition rules</p>
+                      <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-700">{event.rules}</p>
+                    </div>
+                  )}
+                  {event.registrationRequirements && (
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Registration requirements</p>
+                      <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-700">{event.registrationRequirements}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </Section>
+          </div>
 
-            {!isPro && (
-            <Panel
+          {/* Right rail */}
+          <div className="space-y-4">
+            <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 p-5 text-white shadow-lg shadow-slate-900/10">
+              <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-brand-500/30 blur-3xl" />
+              <div className="relative flex items-center gap-5">
+                <RadialProgress value={readiness} label="ready" size={112} stroke={10} color="#38bdf8" dark />
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Fight night readiness</p>
+                  <p className="mt-1 text-3xl font-black leading-none tabular-nums">
+                    {daysLeft === null ? '—' : daysLeft < 0 ? 'Done' : daysLeft === 0 ? 'Today' : daysLeft}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">{daysLeft > 0 ? `day${daysLeft === 1 ? '' : 's'} to go` : daysLeft === 0 ? 'Fight night is here' : daysLeft === null ? 'No date set' : 'Event has passed'}</p>
+                </div>
+              </div>
+              <div className="relative mt-5 space-y-2">
+                {[
+                  { label: 'Entries approved', pct: approvalPct },
+                  ...(event.requireWeighIn !== false ? [{ label: 'Weigh-in complete', pct: weighPct }] : []),
+                  { label: 'Draw built', pct: boutCount > 0 ? 100 : 0 },
+                ].map((m) => (
+                  <div key={m.label}>
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300">
+                      <span>{m.label}</span>
+                      <span className="tabular-nums">{m.pct}%</span>
+                    </div>
+                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-white/10">
+                      <div className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-700" style={{ width: `${m.pct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <Section title="Quick actions" subtitle="Run the event from one place" icon="zap" bodyClassName="p-2">
+              <div className="space-y-1">
+                {[
+                  canManage && { icon: 'trophy', tone: 'bg-brand-50 text-brand-600', title: 'Draw room', text: `${boutCount} bouts on the card`, go: () => navigate(`/app/events/${id}/draws`), hover: () => prefetchWorkspace(id, 'draws') },
+                  { icon: 'activity', tone: 'bg-indigo-50 text-indigo-600', title: 'Record results', text: `${completedBouts} of ${boutCount} bouts decided`, go: () => navigate(`/app/events/${id}/results`) },
+                  canManage && { icon: 'usersPlus', tone: 'bg-emerald-50 text-emerald-600', title: 'Assign boxers', text: `${regs.length} entered · ${pendingCount} awaiting review`, go: openBoxerModal },
+                  canManage && { icon: 'download', tone: 'bg-amber-50 text-amber-600', title: 'Boxer report', text: 'Download every entry as PDF', go: downloadReport },
+                ].filter(Boolean).map((q) => (
+                  <button
+                    key={q.title}
+                    onClick={q.go}
+                    onMouseEnter={q.hover}
+                    className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-slate-50"
+                  >
+                    <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg', q.tone)}><Icon name={q.icon} className="h-4 w-4" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-bold text-slate-900">{q.title}</span>
+                      <span className="block truncate text-[10px] text-slate-500">{q.text}</span>
+                    </span>
+                    <Icon name="arrowRight" className="h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500" />
+                  </button>
+                ))}
+              </div>
+            </Section>
+
+            <Section
               title="Registration link"
-              subtitle="Let clubs enter boxers directly into this event"
+              subtitle="Clubs enter boxers directly"
+              icon="external"
               action={
-                <span className={cn('rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide', event.registrationOpen ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500')}>
+                <span className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide', event.registrationOpen ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500')}>
+                  <span className={cn('h-1.5 w-1.5 rounded-full', event.registrationOpen ? 'bg-emerald-500' : 'bg-slate-400')} />
                   {event.registrationOpen ? 'Open' : 'Closed'}
                 </span>
               }
             >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                  <Icon name="globe" className="h-4 w-4 shrink-0 text-slate-400" />
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-600">{registrationUrl}</span>
+              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                <Icon name="globe" className="h-4 w-4 shrink-0 text-slate-400" />
+                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-600">{registrationUrl}</span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Button size="sm" variant="secondary" onClick={copyRegistration}>Copy link</Button>
+                {canManage && (event.registrationOpen ? (
+                  <Button size="sm" variant="secondary" onClick={() => toggleRegistration(false)}>Close entries</Button>
+                ) : (
+                  <Button size="sm" onClick={() => toggleRegistration(true)}>Open entries</Button>
+                ))}
+              </div>
+            </Section>
+
+            {canManage && (
+              <Section title="Staff portals" subtitle="Read-only event access" icon="shield">
+                <div className="space-y-1.5">
+                  {PORTAL_ROLES.map((cfg) => {
+                    const link = (portals || []).find((p) => p.role === cfg.role)
+                    return (
+                      <div key={cfg.role} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
+                        <span className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                          <span className={cn('h-1.5 w-1.5 rounded-full', link?.active ? 'bg-emerald-500' : 'bg-slate-300')} />
+                          {cfg.title}
+                        </span>
+                        <span className={cn('text-[10px] font-bold uppercase tracking-wide', link?.active ? 'text-emerald-600' : 'text-slate-400')}>
+                          {link ? (link.active ? 'Active' : 'Disabled') : 'Not set'}
+                        </span>
+                      </div>
+                    )
+                  })}
                 </div>
-                <div className="flex shrink-0 gap-2">
-                  <Button size="sm" variant="secondary" onClick={copyRegistration}>
-                    <Icon name="download" className="mr-1.5 h-3.5 w-3.5" />
-                    Copy
-                  </Button>
-                  {canManage && (event.registrationOpen ? (
-                    <Button size="sm" variant="secondary" onClick={() => toggleRegistration(false)}>Close</Button>
-                  ) : (
-                    <Button size="sm" onClick={() => toggleRegistration(true)}>Open</Button>
-                  ))}
-                </div>
-              </div>
-              <p className="mt-2 text-[11px] text-slate-400">
-                Anyone with this link can submit boxers. You review and approve every entry from the Approvals tab.
-              </p>
-            </Panel>
-            )}
-
-            {event.rules && (
-              <Panel title="Rules & requirements" subtitle="Shared with registered clubs">
-                <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{event.rules}</p>
-                {event.registrationRequirements && (
-                  <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Registration requirements</p>
-                    <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{event.registrationRequirements}</p>
-                  </div>
-                )}
-              </Panel>
-            )}
-          </div>
-
-          <div className="space-y-4">
-            <Panel title="Quick actions" subtitle="Run the event from one place">
-              <div className="space-y-2">
-                <button
-                  onClick={() => navigate(`/app/events/${id}/draws`)}
-                  className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:border-brand-200 hover:bg-brand-50/50"
-                >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><Icon name="trophy" className="h-4 w-4" /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-bold text-slate-900">Build the draw</span>
-                    <span className="block text-[10px] text-slate-500">{boutCount} bouts currently scheduled</span>
-                  </span>
-                  <Icon name="arrowRight" className="h-4 w-4 text-slate-300" />
-                </button>
-                <button
-                  onClick={() => navigate(`/app/events/${id}/results`)}
-                  className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:border-indigo-200 hover:bg-indigo-50/50"
-                >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600"><Icon name="activity" className="h-4 w-4" /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-bold text-slate-900">Record results</span>
-                    <span className="block text-[10px] text-slate-500">Officials scorecard and outcomes</span>
-                  </span>
-                  <Icon name="arrowRight" className="h-4 w-4 text-slate-300" />
-                </button>
-                {canManage && (
-                  <button
-                    onClick={() => setTab('boxers')}
-                    className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:border-emerald-200 hover:bg-emerald-50/50"
-                  >
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600"><Icon name="usersPlus" className="h-4 w-4" /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-bold text-slate-900">{isPro ? 'Add professional boxer' : 'Assign boxers'}</span>
-                      <span className="block text-[10px] text-slate-500">{regs.length} entered · {pendingCount} awaiting review</span>
-                    </span>
-                    <Icon name="arrowRight" className="h-4 w-4 text-slate-300" />
-                  </button>
-                )}
-                {canManage && (
-                  <button
-                    onClick={openEdit}
-                    className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:border-slate-300 hover:bg-slate-50"
-                  >
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><Icon name="settings" className="h-4 w-4" /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-bold text-slate-900">Edit event</span>
-                      <span className="block text-[10px] text-slate-500">Dates, venue, categories, rules</span>
-                    </span>
-                    <Icon name="arrowRight" className="h-4 w-4 text-slate-300" />
-                  </button>
-                )}
-              </div>
-            </Panel>
-
-            <Panel
-              title="Club participation"
-              subtitle="Entries by club in this event"
-              action={canManage ? <button onClick={() => setTab('clubs')} className="text-[11px] font-bold text-brand-600 hover:text-brand-700">Manage</button> : null}
-            >
-              <BarList data={clubGroups.slice(0, 6).map((g) => ({ label: g.name, value: g.boxers.length }))} color="#0f766e" />
-            </Panel>
-
-            <Panel
-              title="Weight classes"
-              subtitle="Entry distribution"
-              action={<Icon name="scale" className="h-4 w-4 text-slate-300" />}
-            >
-              <BarList data={weightDist} color="#4f46e5" />
-            </Panel>
-
-            <Panel title="Staff portals" subtitle="Read-only event access">
-              <div className="space-y-2">
-                {PORTAL_ROLES.map((cfg) => {
-                  const link = (portals || []).find((p) => p.role === cfg.role)
-                  return (
-                    <div key={cfg.role} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
-                      <span className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                        <span className={cn('h-1.5 w-1.5 rounded-full', link?.active ? 'bg-emerald-500' : 'bg-slate-300')} />
-                        {cfg.title}
-                      </span>
-                      <span className={cn('text-[10px] font-bold uppercase tracking-wide', link?.active ? 'text-emerald-600' : 'text-slate-400')}>
-                        {link ? (link.active ? 'Active' : 'Disabled') : 'Not set'}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-              {canManage && (
                 <Button size="sm" variant="secondary" className="mt-3 w-full" onClick={() => setTab('portals')}>
                   Manage portal links
                   <Icon name="arrowRight" className="ml-1.5 h-3.5 w-3.5" />
                 </Button>
-              )}
-            </Panel>
+              </Section>
+            )}
           </div>
         </div>
       )}
 
-      {tab === 'fightcard' && (
-        <Card>
-          <div className="flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <Icon name="trophy" className="h-4 w-4 text-amber-500" />
-                Professional fight card
-              </h3>
-              <p className="mt-1 text-xs text-slate-500">
-                {isPro
-                  ? `${boutCount} bout${boutCount === 1 ? '' : 's'} currently scheduled on the card. Use the fighter card builder to order main event, co-main and undercard fights.`
-                  : `${boutCount} bouts currently scheduled. Switch this event to a professional fight night to manage a promoter-driven fight card.`}
-              </p>
-            </div>
-            <Button size="sm" onClick={() => navigate(`/app/events/${id}/draws`)}>
-              <Icon name="trophy" className="mr-1.5 h-3.5 w-3.5" />
-              Open fight card builder
-            </Button>
-          </div>
-        </Card>
-      )}
-
-      {tab === 'clubs' && (
+      {activeTab === 'clubs' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
             <div>
@@ -1444,7 +1616,7 @@ export default function EventDetail() {
         </div>
       )}
 
-      {tab === 'boxers' && (
+      {activeTab === 'boxers' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
             <div>
@@ -1646,7 +1818,7 @@ export default function EventDetail() {
         </div>
       )}
 
-      {tab === 'registrations' && (
+      {activeTab === 'registrations' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
             <div>
@@ -1730,7 +1902,7 @@ export default function EventDetail() {
         </div>
       )}
 
-      {tab === 'weighins' && (
+      {activeTab === 'weighins' && (
         <div className="space-y-4">
           <div className="grid gap-4 lg:grid-cols-3">
             <Card className="lg:col-span-2">
@@ -1813,7 +1985,7 @@ export default function EventDetail() {
         </div>
       )}
 
-      {tab === 'portals' && (
+      {activeTab === 'portals' && (
         <div className="space-y-4">
           <Card className="p-5">
             <h3 className="text-sm font-bold text-slate-900">Staff portals</h3>

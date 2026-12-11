@@ -1,29 +1,63 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext.jsx'
 import { Loading } from './components/Loading.jsx'
-
-
-import Home from './pages/public/Home.jsx'
-import PublicEvents from './pages/public/PublicEvents.jsx'
-import PublicEventDetail from './pages/public/PublicEventDetail.jsx'
-import RolePortal from './pages/public/RolePortal.jsx'
-import EventRegister from './pages/public/EventRegister.jsx'
-import PublicDraws from './pages/public/PublicDraws.jsx'
-import PublicBoxer from './pages/public/PublicBoxer.jsx'
-import Login from './pages/Login.jsx'
-
+import { lazy, Suspense, useEffect } from 'react'
 import DashboardLayout from './pages/DashboardLayout.jsx'
-import PromoterDashboard from './pages/promoter/Dashboard.jsx'
-import EventList from './pages/promoter/EventList.jsx'
-import EventCreate from './pages/promoter/EventCreate.jsx'
-import EventDetail from './pages/promoter/EventDetail.jsx'
-import Draws from './pages/promoter/Draws.jsx'
-import Results from './pages/promoter/Results.jsx'
-import Registrations from './pages/promoter/Registrations.jsx'
-import ProBoxersAdmin from './pages/promoter/ProBoxersAdmin.jsx'
-import Users from './pages/promoter/Users.jsx'
 
-import Settings from './pages/Settings.jsx'
+// Each page is its own chunk, so the first load only downloads what that page
+// needs. After the first paint the console pages are preloaded in the
+// background, so navigating between them stays instant.
+const pages = {
+  Home: () => import('./pages/public/Home.jsx'),
+  PublicEvents: () => import('./pages/public/PublicEvents.jsx'),
+  PublicEventDetail: () => import('./pages/public/PublicEventDetail.jsx'),
+  RolePortal: () => import('./pages/public/RolePortal.jsx'),
+  EventRegister: () => import('./pages/public/EventRegister.jsx'),
+  PublicDraws: () => import('./pages/public/PublicDraws.jsx'),
+  PublicBoxer: () => import('./pages/public/PublicBoxer.jsx'),
+  Login: () => import('./pages/Login.jsx'),
+  PromoterDashboard: () => import('./pages/promoter/Dashboard.jsx'),
+  EventList: () => import('./pages/promoter/EventList.jsx'),
+  EventCreate: () => import('./pages/promoter/EventCreate.jsx'),
+  EventDetail: () => import('./pages/promoter/EventDetail.jsx'),
+  Draws: () => import('./pages/promoter/Draws.jsx'),
+  Results: () => import('./pages/promoter/Results.jsx'),
+  Registrations: () => import('./pages/promoter/Registrations.jsx'),
+  ProBoxersAdmin: () => import('./pages/promoter/ProBoxersAdmin.jsx'),
+  Users: () => import('./pages/promoter/Users.jsx'),
+  Settings: () => import('./pages/Settings.jsx'),
+}
+
+const Home = lazy(pages.Home)
+const PublicEvents = lazy(pages.PublicEvents)
+const PublicEventDetail = lazy(pages.PublicEventDetail)
+const RolePortal = lazy(pages.RolePortal)
+const EventRegister = lazy(pages.EventRegister)
+const PublicDraws = lazy(pages.PublicDraws)
+const PublicBoxer = lazy(pages.PublicBoxer)
+const Login = lazy(pages.Login)
+const PromoterDashboard = lazy(pages.PromoterDashboard)
+const EventList = lazy(pages.EventList)
+const EventCreate = lazy(pages.EventCreate)
+const EventDetail = lazy(pages.EventDetail)
+const Draws = lazy(pages.Draws)
+const Results = lazy(pages.Results)
+const Registrations = lazy(pages.Registrations)
+const ProBoxersAdmin = lazy(pages.ProBoxersAdmin)
+const Users = lazy(pages.Users)
+const Settings = lazy(pages.Settings)
+
+const CONSOLE_PAGES = ['EventList', 'EventDetail', 'Draws', 'Results', 'PromoterDashboard', 'Registrations']
+
+function usePreloadConsole(user) {
+  useEffect(() => {
+    if (!user) return
+    const run = () => CONSOLE_PAGES.forEach((name) => pages[name]().catch(() => {}))
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200))
+    const handle = idle(run)
+    return () => (window.cancelIdleCallback ? window.cancelIdleCallback(handle) : clearTimeout(handle))
+  }, [user])
+}
 
 function ProtectedRoute({ children, roles }) {
   const { user, loading } = useAuth()
@@ -41,7 +75,10 @@ function LoginRoute() {
 }
 
 export default function App() {
+  const { user } = useAuth()
+  usePreloadConsole(user)
   return (
+    <Suspense fallback={<Loading />}>
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/events" element={<PublicEvents />} />
@@ -79,6 +116,7 @@ export default function App() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   )
 }
 

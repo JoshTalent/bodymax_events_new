@@ -26,6 +26,7 @@ const PATH_MAP = {
   '/role-links': '/role-links',
   '/portal': '/role-portal',
   '/event-register': '/event-register',
+  '/event-workspace': '/event-workspace',
 }
 
 function normalizePath(path) {

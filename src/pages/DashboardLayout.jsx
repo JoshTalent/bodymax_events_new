@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { api } from '../utils/api.js'
 import { cn } from '../utils/cn.js'
 import { Icon } from '../components/Icons.jsx'
 import { Logo } from '../components/Logo.jsx'
+import { Loading } from '../components/Loading.jsx'
 
 function initials(name = '') {
   return (
@@ -493,7 +494,10 @@ export default function DashboardLayout() {
       {/* Main content */}
       <main className="mx-auto w-full max-w-[1500px] px-4 py-5 pb-28 sm:px-6 md:px-8 md:py-8 lg:px-10 lg:py-9">
         <div key={location.pathname} className="animate-fade">
-          <Outlet />
+          {/* Keep the sidebar and header on screen while a page chunk loads. */}
+          <Suspense fallback={<Loading />}>
+            <Outlet />
+          </Suspense>
         </div>
       </main>
 
