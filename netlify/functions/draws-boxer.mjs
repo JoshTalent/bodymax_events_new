@@ -41,6 +41,12 @@ export default async (event) => {
 
     const cleanName = fullName.trim()
 
+    // Bouts played, as on the public registration form: 0 is valid, blank means 1.
+    const rawBouts = String(body.numberOfBouts ?? '').trim()
+    const boutsPlayed = rawBouts !== '' && Number.isFinite(Number(rawBouts))
+      ? Math.max(0, Math.trunc(Number(rawBouts)))
+      : 1
+
     // Link to an existing club by name, or create the club on the fly.
     let clubId = null
     if (cleanClub) {
@@ -61,6 +67,7 @@ export default async (event) => {
         gender: gender || null,
         weightCategory: weight,
         ageCategory: age,
+        numberOfBouts: boutsPlayed,
       })
     } else if (cleanClub && (!boxer.clubId || String(boxer.clubId) !== String(clubId))) {
       boxer.clubId = clubId
@@ -76,15 +83,14 @@ export default async (event) => {
         gender: gender || registration.category?.gender || '',
       }
       registration.clubName = cleanClub
+      if (rawBouts !== '') registration.numberOfBouts = boutsPlayed
       registration.status = 'eligible'
       await registration.save()
     } else {
       registration = await Registration.create({
         eventId,
         clubName: cleanClub,
-        numberOfBouts: Number.isFinite(Number(body.numberOfBouts)) && String(body.numberOfBouts ?? '').trim() !== ''
-          ? Math.max(0, Math.trunc(Number(body.numberOfBouts)))
-          : 1,
+        numberOfBouts: boutsPlayed,
         boxerId: boxer._id,
         category: { weight, age, gender },
         status: 'eligible',

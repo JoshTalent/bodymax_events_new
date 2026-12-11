@@ -7,7 +7,7 @@ import { useToast } from '../../context/ToastContext.jsx'
 import { Button } from '../../components/Button.jsx'
 import { Card } from '../../components/Card.jsx'
 import { Empty, Spinner } from '../../components/Loading.jsx'
-import { Input } from '../../components/Field.jsx'
+import { Input, Select } from '../../components/Field.jsx'
 import { Modal } from '../../components/Modal.jsx'
 import { Icon } from '../../components/Icons.jsx'
 import { RadialProgress, BarList } from '../../components/Charts.jsx'
@@ -45,6 +45,64 @@ const initials = (name = '') =>
   name.split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?'
 
 const isRealBout = (b) => !!(b.boxerAId?.boxerId?.fullName) || !!(b.boxerBId?.boxerId?.fullName)
+
+// Same fields, order and wording as the public registration form
+// (/register/:token), so a boxer added here carries the same data.
+const EMPTY_MANUAL_BOXER = { fullName: '', clubName: '', weight: '', age: '', gender: '', numberOfBouts: 1 }
+
+const parseBouts = (value) => {
+  const raw = String(value ?? '').trim()
+  if (raw === '') return 1
+  const n = Number(raw)
+  return Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 1
+}
+
+function validateManualBoxer(form, event) {
+  if (!form.fullName.trim()) return "Enter the boxer's full name"
+  if (event?.weightCategories?.length && !form.weight) return 'Select a weight category'
+  if (event?.ageCategories?.length && !form.age) return 'Select an age category'
+  if (!form.gender) return 'Select a gender'
+  if (String(form.numberOfBouts ?? '').trim() === '' || Number(form.numberOfBouts) < 0) return 'Enter the number of bouts played (0 or more)'
+  return ''
+}
+
+function ManualBoxerFields({ form, setForm, event }) {
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+  const weights = event?.weightCategories || []
+  const ages = event?.ageCategories || []
+  return (
+    <div className="space-y-3">
+      <Input label="Full Name" value={form.fullName} onChange={set('fullName')} required placeholder="Boxer's full name" />
+      <Input label="Club / Team (optional)" value={form.clubName} onChange={set('clubName')} placeholder="Leave empty for an individual boxer" />
+      <div className="grid gap-3 sm:grid-cols-2">
+        {weights.length ? (
+          <Select label="Weight Category" value={form.weight} onChange={set('weight')} required>
+            <option value="">Select weight…</option>
+            {weights.map((c) => <option key={c} value={c}>{c}</option>)}
+          </Select>
+        ) : (
+          <Input label="Weight Category" value={form.weight} onChange={set('weight')} placeholder="e.g. 60kg" />
+        )}
+        {ages.length ? (
+          <Select label="Age Category" value={form.age} onChange={set('age')} required>
+            <option value="">Select age…</option>
+            {ages.map((c) => <option key={c} value={c}>{c}</option>)}
+          </Select>
+        ) : (
+          <Input label="Age Category" value={form.age} onChange={set('age')} placeholder="e.g. Elite" />
+        )}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Select label="Gender" value={form.gender} onChange={set('gender')} required>
+          <option value="">Select gender…</option>
+          <option value="M">Male</option>
+          <option value="F">Female</option>
+        </Select>
+        <Input label="Number of Bouts Played" type="number" min="0" step="1" required value={form.numberOfBouts} onChange={set('numberOfBouts')} />
+      </div>
+    </div>
+  )
+}
 
 function StatusPill({ status }) {
   const map = {
@@ -819,7 +877,7 @@ export default function Draws() {
   const [building, setBuilding] = useState(false)
   const [addBoxerOpen, setAddBoxerOpen] = useState(false)
   const [addingBoxer, setAddingBoxer] = useState(false)
-  const [addForm, setAddForm] = useState({ fullName: '', clubName: '', gender: '', weight: '', age: '' })
+  const [addForm, setAddForm] = useState(EMPTY_MANUAL_BOXER)
 
   const [editBoxer, setEditBoxer] = useState(null)
   const [editForm, setEditForm] = useState({ fullName: '', clubName: '', gender: '', weight: '', age: '', numberOfBouts: 1, numberOfRounds: 3, minutesPerRound: 3, photoUrl: '' })
@@ -830,7 +888,7 @@ export default function Draws() {
   const [assignTarget, setAssignTarget] = useState(null)
   const [assignId, setAssignId] = useState('')
   const [savingAssign, setSavingAssign] = useState(false)
-  const [assignForm, setAssignForm] = useState({ fullName: '', clubName: '', gender: '', weight: '', age: '' })
+  const [assignForm, setAssignForm] = useState(EMPTY_MANUAL_BOXER)
   const [showAddAssign, setShowAddAssign] = useState(false)
   const [addingAssign, setAddingAssign] = useState(false)
 
@@ -977,7 +1035,7 @@ export default function Draws() {
       : []
     setManualPairs(r1.length ? r1 : [{ a: '', b: '', rounds: 3, minutes: 3, scheduledTime: '' }])
     setEditMode(hasDraw)
-    setAddForm({ fullName: '', clubName: '', gender: '', weight: weight || '', age: age || '' })
+    setAddForm({ ...EMPTY_MANUAL_BOXER, weight: weight || '', age: age || '' })
     setAddBoxerOpen(false)
     setManualOpen(true)
   }
@@ -1081,8 +1139,9 @@ export default function Draws() {
   }
 
   const addUnaffiliated = async () => {
-    if (!addForm.fullName.trim()) {
-      toast('Enter the boxer full name', 'error')
+    const invalid = validateManualBoxer(addForm, event)
+    if (invalid) {
+      toast(invalid, 'error')
       return
     }
     setAddingBoxer(true)
@@ -1095,11 +1154,12 @@ export default function Draws() {
           gender: addForm.gender || '',
           weight: addForm.weight || weight || '',
           age: addForm.age || age || '',
+          numberOfBouts: parseBouts(addForm.numberOfBouts),
         },
       })
       toast('Boxer added — now assign them to a bout')
       await loadEvent()
-      setAddForm({ fullName: '', clubName: '', gender: '', weight: '', age: '' })
+      setAddForm(EMPTY_MANUAL_BOXER)
       setAddBoxerOpen(false)
     } catch (err) {
       toast(err.message, 'error')
@@ -1283,7 +1343,7 @@ export default function Draws() {
 
   const openAssign = (bout, side) => {
     setAssignId('')
-    setAssignForm({ fullName: '', clubName: '', gender: '', weight: '', age: '' })
+    setAssignForm({ ...EMPTY_MANUAL_BOXER, weight: weight || '', age: age || '' })
     setShowAddAssign(false)
     setAssignTarget({ bout, side })
   }
@@ -1308,8 +1368,9 @@ export default function Draws() {
   }
 
   const addAndAssign = async () => {
-    if (!assignForm.fullName.trim()) {
-      toast('Enter the boxer full name', 'error')
+    const invalid = validateManualBoxer(assignForm, event)
+    if (invalid) {
+      toast(invalid, 'error')
       return
     }
     setAddingAssign(true)
@@ -1322,6 +1383,7 @@ export default function Draws() {
           gender: assignForm.gender || '',
           weight: assignForm.weight || weight || '',
           age: assignForm.age || age || '',
+          numberOfBouts: parseBouts(assignForm.numberOfBouts),
         },
       })
       await api(`/bout/boxer?boutId=${assignTarget.bout._id}`, {
@@ -1932,43 +1994,8 @@ export default function Draws() {
           {!isPro && addBoxerOpen && (
             <div className="rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-50/60 to-white p-4">
               <p className="text-sm font-bold text-slate-900">Add a boxer manually</p>
-              <p className="mb-3 text-[11px] text-slate-500">Registered in this event and ready to pair below. Leave the club empty for an individual boxer.</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <Input label="Full Name" value={addForm.fullName} onChange={(e) => setAddForm({ ...addForm, fullName: e.target.value })} placeholder="e.g. James Mwangi" />
-                </div>
-                <div>
-                  <Input label="Club / Team" value={addForm.clubName} onChange={(e) => setAddForm({ ...addForm, clubName: e.target.value })} placeholder="e.g. Tigers Boxing Club" />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-bold text-slate-600">Gender</label>
-                  <select value={addForm.gender} onChange={(e) => setAddForm({ ...addForm, gender: e.target.value })} className={selectClass}>
-                    <option value="">—</option>
-                    <option value="M">Male</option>
-                    <option value="F">Female</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-bold text-slate-600">Weight Category</label>
-                  {event.weightCategories?.length ? (
-                    <select value={addForm.weight} onChange={(e) => setAddForm({ ...addForm, weight: e.target.value })} className={selectClass}>
-                      <option value="">—</option>
-                      {event.weightCategories.map((c) => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                  ) : (
-                    <Input value={addForm.weight} onChange={(e) => setAddForm({ ...addForm, weight: e.target.value })} placeholder="e.g. 60kg" />
-                  )}
-                </div>
-                {ageCats.length > 0 && (
-                  <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-xs font-bold text-slate-600">Age Category</label>
-                    <select value={addForm.age} onChange={(e) => setAddForm({ ...addForm, age: e.target.value })} className={selectClass}>
-                      <option value="">—</option>
-                      {ageCats.map((c) => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                  </div>
-                )}
-              </div>
+              <p className="mb-3 text-[11px] text-slate-500">Same details as the public registration form. The boxer is registered in this event and ready to pair below.</p>
+              <ManualBoxerFields form={addForm} setForm={setAddForm} event={event} />
               <div className="mt-3 flex gap-2">
                 <Button size="sm" onClick={addUnaffiliated} disabled={addingBoxer}>
                   {addingBoxer ? <Spinner className="h-4 w-4 border-white" /> : 'Add & Register'}
@@ -2207,38 +2234,7 @@ export default function Draws() {
                 <p className="text-[11px] text-slate-500">
                   Creates a registration in this event, then places the boxer in the empty slot. Leave the club empty for an individual boxer.
                 </p>
-                <Input label="Full Name" value={assignForm.fullName} onChange={(e) => setAssignForm({ ...assignForm, fullName: e.target.value })} placeholder="e.g. Kevin Otieno" />
-                <Input label="Club / Team" value={assignForm.clubName} onChange={(e) => setAssignForm({ ...assignForm, clubName: e.target.value })} placeholder="e.g. Cobra Boxing Club" />
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div>
-                    <label className="mb-1.5 block text-xs font-bold text-slate-600">Gender</label>
-                    <select value={assignForm.gender} onChange={(e) => setAssignForm({ ...assignForm, gender: e.target.value })} className={selectClass}>
-                      <option value="">—</option>
-                      <option value="M">Male</option>
-                      <option value="F">Female</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-bold text-slate-600">Weight Category</label>
-                    {event.weightCategories?.length ? (
-                      <select value={assignForm.weight} onChange={(e) => setAssignForm({ ...assignForm, weight: e.target.value })} className={selectClass}>
-                        <option value="">—</option>
-                        {event.weightCategories.map((c) => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    ) : (
-                      <Input value={assignForm.weight} onChange={(e) => setAssignForm({ ...assignForm, weight: e.target.value })} placeholder="e.g. 60kg" />
-                    )}
-                  </div>
-                  {ageCats.length > 0 && (
-                    <div>
-                      <label className="mb-1.5 block text-xs font-bold text-slate-600">Age Category</label>
-                      <select value={assignForm.age} onChange={(e) => setAssignForm({ ...assignForm, age: e.target.value })} className={selectClass}>
-                        <option value="">—</option>
-                        {ageCats.map((c) => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    </div>
-                  )}
-                </div>
+                <ManualBoxerFields form={assignForm} setForm={setAssignForm} event={event} />
                 <Button size="sm" onClick={addAndAssign} disabled={addingAssign}>
                   {addingAssign ? <Spinner className="h-4 w-4 border-white" /> : 'Add Boxer & Assign to Bout'}
                 </Button>
