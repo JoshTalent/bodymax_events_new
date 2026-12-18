@@ -811,8 +811,8 @@ function fmtLongDate(iso) {
   return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 }
 
-// Amateur events get a plain table PDF: boxer, club and weight against the
-// opponent with the same information. No logo, photos, colours or charts.
+// Amateur events get a compact table PDF: each corner shows the boxer with
+// their club underneath, and one shared weight column at the end.
 async function buildSimpleFightCardPdf({ event, bouts }) {
   const { jsPDF } = await import('jspdf')
   const { autoTable } = await import('jspdf-autotable')
@@ -918,14 +918,16 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
   doc.line(M, statsY - 1.1, statsX - 8, statsY - 1.1)
   doc.line(statsX + statsW + 8, statsY - 1.1, pageW - M, statsY - 1.1)
 
-  const tableY = statsY + 8.5
+  const tableY = statsY + 7
 
-  // Let rows breathe so short cards still fill the page and long cards stay
-  // compact; the cap keeps every row readable.
-  const bodySpace = pageH - 24 - tableY - 16
-  const rowHeight = bouts.length
-    ? Math.max(9, Math.min(15.5, Math.round((bodySpace / bouts.length) * 10) / 10))
-    : 9
+  // Compact layout: each corner is one cell with the boxer's name and their
+  // club underneath. Both boxers in a bout share a weight category, so weight
+  // is a single column at the end.
+  const corner = (info, won, fallback) => ({
+    // Two lines so autotable sizes the row; the text is drawn by hand below.
+    content: `${info.name || fallback}\n${info.club || 'Individual'}`,
+    _corner: { name: info.name || fallback, club: info.club || 'Individual', won, empty: !info.name },
+  })
 
   const rows = bouts.map((b, i) => {
     const a = infoOf(b.boxerAId, b)
@@ -935,107 +937,90 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
     const bWon = !!winnerRegId && String(winnerRegId) === String(b.boxerBId?._id)
     return [
       String(b.boutNumber ?? i + 1),
-      { content: a.name || '-', styles: { fontStyle: aWon ? 'bold' : 'normal' } },
-      a.club || '-',
-      a.weight || '-',
+      corner(a, aWon, '-'),
       'vs',
-      { content: bInfo.name || 'Bye', styles: { fontStyle: bWon ? 'bold' : 'normal' } },
-      bInfo.club || '-',
-      bInfo.weight || '-',
+      corner(bInfo, bWon, 'Bye'),
+      b.category?.weight || a.weight || bInfo.weight || '-',
     ]
   })
 
-  const cornerHead = (corner, fill, text) => ({
-    content: corner,
-    colSpan: 3,
-    styles: {
-      fillColor: fill,
-      textColor: text,
-      halign: 'center',
-      valign: 'middle',
-      fontSize: 8,
-      minCellHeight: 8,
-    },
-  })
-
-  const subHead = (label, text) => ({
-    content: label,
-    styles: { fillColor: WHITE, textColor: text, halign: 'center', fontSize: 7.4 },
-  })
+  const darkHead = { halign: 'center', valign: 'middle', fillColor: [30, 41, 59], textColor: WHITE }
+  const PAD = 1.6
 
   autoTable(doc, {
     startY: tableY,
     head: [
       [
-        {
-          content: '#',
-          rowSpan: 2,
-          styles: { halign: 'center', valign: 'middle', fillColor: [30, 41, 59], textColor: WHITE, fontSize: 8 },
-        },
-        cornerHead('RED CORNER', RED_SOFT, RED),
-        {
-          content: 'VS',
-          rowSpan: 2,
-          styles: { halign: 'center', valign: 'middle', fillColor: [30, 41, 59], textColor: WHITE, fontSize: 8 },
-        },
-        cornerHead('BLUE CORNER', BLUE_SOFT, BLUE),
-      ],
-      [
-        subHead('Boxer', RED),
-        subHead('Club', RED),
-        subHead('Weight', RED),
-        subHead('Boxer', BLUE),
-        subHead('Club', BLUE),
-        subHead('Weight', BLUE),
+        { content: '#', styles: darkHead },
+        { content: 'RED CORNER', styles: { fillColor: RED_SOFT, textColor: RED } },
+        { content: 'VS', styles: darkHead },
+        { content: 'BLUE CORNER', styles: { fillColor: BLUE_SOFT, textColor: BLUE } },
+        { content: 'WEIGHT', styles: darkHead },
       ],
     ],
     body: rows,
     theme: 'grid',
     styles: {
       font: 'helvetica',
-      fontSize: 8,
-      cellPadding: 2.2,
+      fontSize: 7.4,
+      cellPadding: PAD,
       valign: 'middle',
       textColor: INK,
       fillColor: WHITE,
       lineColor: [203, 213, 225],
       lineWidth: 0.1,
-      minCellHeight: rowHeight,
+      overflow: 'ellipsize',
     },
     headStyles: {
       fontStyle: 'bold',
-      textColor: INK,
-      fillColor: [243, 244, 246],
       lineColor: [203, 213, 225],
       lineWidth: 0.1,
-      fontSize: 7.5,
+      fontSize: 7,
       halign: 'center',
-      cellPadding: 2.2,
+      valign: 'middle',
+      cellPadding: 1.8,
     },
     columnStyles: {
       0: { cellWidth: 9, halign: 'center', fontStyle: 'bold', textColor: SLATE_700 },
-      1: { cellWidth: 33 },
-      2: { cellWidth: 25, textColor: SLATE_600 },
-      3: { cellWidth: 23, halign: 'center', fontSize: 7.6, textColor: SLATE_700 },
-      4: {
-        cellWidth: 11,
+      1: { cellWidth: 66 },
+      2: {
+        cellWidth: 9,
         halign: 'center',
-        valign: 'middle',
         fontStyle: 'bold',
-        fontSize: 7,
+        fontSize: 6.6,
         textColor: LIGHT_GRAY,
         fillColor: [248, 250, 252],
       },
-      5: { cellWidth: 33 },
-      6: { cellWidth: 25, textColor: SLATE_600 },
-      7: { cellWidth: 23, halign: 'center', fontSize: 7.6, textColor: SLATE_700 },
+      3: { cellWidth: 66 },
+      4: { cellWidth: 32, halign: 'center', fontSize: 7, textColor: SLATE_700 },
     },
     didParseCell: (data) => {
       if (data.section !== 'body') return
       // Light striping keeps long cards easy to follow across the two corners.
-      if (data.row.index % 2 === 1 && data.column.index !== 4) {
+      if (data.row.index % 2 === 1 && data.column.index !== 2) {
         data.cell.styles.fillColor = [250, 250, 251]
       }
+    },
+    willDrawCell: (data) => {
+      // Corner cells are drawn by hand so the name and club get their own styles.
+      if (data.section === 'body' && data.cell.raw?._corner) data.cell.text = []
+    },
+    didDrawCell: (data) => {
+      const info = data.section === 'body' && data.cell.raw?._corner
+      if (!info) return
+      const { x, y, width, height } = data.cell
+      const maxW = width - PAD * 2
+      const tx = x + PAD
+      const mid = y + height / 2
+      doc.setFont('helvetica', info.won ? 'bold' : info.empty ? 'italic' : 'bold')
+      doc.setFontSize(7.8)
+      doc.setTextColor(...(info.empty ? LIGHT_GRAY : INK))
+      doc.text(fitText(doc, info.won ? `${info.name}  (W)` : info.name, maxW), tx, mid - 0.4)
+      if (info.empty) return
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(6.4)
+      doc.setTextColor(...SLATE_600)
+      doc.text(fitText(doc, info.club, maxW), tx, mid + 2.6)
     },
     rowPageBreak: 'avoid',
     willDrawPage: (data) => {
