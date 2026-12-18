@@ -819,7 +819,8 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const pageW = doc.internal.pageSize.getWidth()
   const pageH = doc.internal.pageSize.getHeight()
-  const M = 14
+  // Phones show the page fit-to-width, so use slim margins and large type.
+  const M = 7
   const contentW = pageW - M * 2
 
   const infoOf = (reg, bout) => {
@@ -846,44 +847,44 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
 
   const titleLines = (() => {
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(19)
+    doc.setFontSize(21)
     return doc.splitTextToSize(event?.name || 'Event', contentW - 10).slice(0, 2)
   })()
   const date = fmtLongDate(event?.eventDate)
   const metaLine = [date, event?.venue, event?.location].filter(Boolean).join('   ·   ')
 
   // ---------- Masthead: dark band with a red/blue corner pin-stripe ----------
-  const titleTop = 32.5
-  const titleBottom = titleTop + (titleLines.length - 1) * 7.6
-  const metaY = titleBottom + 6.8
-  const bandH = (metaLine ? metaY : titleBottom) + 9
+  const titleTop = 29
+  const titleBottom = titleTop + (titleLines.length - 1) * 8.4
+  const metaY = titleBottom + 7.4
+  const bandH = (metaLine ? metaY : titleBottom) + 7.5
 
   doc.setFillColor(...INK)
   doc.rect(0, 0, pageW, bandH, 'F')
 
   doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9.5)
+  doc.setFontSize(11)
   doc.setTextColor(...WHITE)
-  centerSpaced('BODYMAX', 14.5, 3.4)
+  centerSpaced('BODYMAX', 12.5, 3.4)
 
-  doc.setFontSize(7)
+  doc.setFontSize(8.5)
   doc.setTextColor(...LIGHT_GRAY)
-  centerSpaced('OFFICIAL FIGHT CARD', 20.6, 2.5)
+  centerSpaced('OFFICIAL FIGHT CARD', 18.4, 2.2)
 
   doc.setDrawColor(...SLATE_700)
   doc.setLineWidth(0.25)
-  doc.line(pageW / 2 - 17, 24.4, pageW / 2 + 17, 24.4)
+  doc.line(pageW / 2 - 17, 21.6, pageW / 2 + 17, 21.6)
 
   doc.setFont('helvetica', 'bold')
-  doc.setFontSize(19)
+  doc.setFontSize(21)
   doc.setTextColor(...WHITE)
   titleLines.forEach((line, i) => {
-    doc.text(line, pageW / 2, titleTop + i * 7.6, { align: 'center' })
+    doc.text(line, pageW / 2, titleTop + i * 8.4, { align: 'center' })
   })
 
   if (metaLine) {
     doc.setFont('helvetica', 'normal')
-    doc.setFontSize(8.6)
+    doc.setFontSize(11)
     doc.setTextColor(...SLATE_300)
     doc.text(fitText(doc, metaLine, contentW - 12), pageW / 2, metaY, { align: 'center' })
   }
@@ -901,24 +902,23 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
   const statLine = [
     `${bouts.length} ${bouts.length === 1 ? 'BOUT' : 'BOUTS'}`,
     weightClasses ? `${weightClasses} ${weightClasses === 1 ? 'WEIGHT CLASS' : 'WEIGHT CLASSES'}` : null,
-    'RED VS BLUE CORNERS',
   ]
     .filter(Boolean)
     .join('   ·   ')
 
-  const statsY = bandH + 11
+  const statsY = bandH + 9
   doc.setFont('helvetica', 'bold')
-  doc.setFontSize(7.2)
+  doc.setFontSize(9.5)
   doc.setTextColor(...SLATE_600)
-  const statsW = centerSpaced(statLine, statsY, 1.3)
+  const statsW = centerSpaced(statLine, statsY, 0.9)
 
   doc.setDrawColor(...LINE)
   doc.setLineWidth(0.3)
   const statsX = (pageW - statsW) / 2
-  doc.line(M, statsY - 1.1, statsX - 8, statsY - 1.1)
-  doc.line(statsX + statsW + 8, statsY - 1.1, pageW - M, statsY - 1.1)
+  doc.line(M, statsY - 1.3, statsX - 6, statsY - 1.3)
+  doc.line(statsX + statsW + 6, statsY - 1.3, pageW - M, statsY - 1.3)
 
-  const tableY = statsY + 7
+  const tableY = statsY + 5.5
 
   // Compact layout: each corner is one cell with the boxer's name and their
   // club underneath. Both boxers in a bout share a weight category, so weight
@@ -940,12 +940,13 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
       corner(a, aWon, '-'),
       'vs',
       corner(bInfo, bWon, 'Bye'),
-      b.category?.weight || a.weight || bInfo.weight || '-',
+      // "Lightweight · 57–60 kg" reads better on two short lines.
+      String(b.category?.weight || a.weight || bInfo.weight || '-').replace(/\s*·\s*/, '\n'),
     ]
   })
 
   const darkHead = { halign: 'center', valign: 'middle', fillColor: [30, 41, 59], textColor: WHITE }
-  const PAD = 1.6
+  const PAD = 2.2
 
   autoTable(doc, {
     startY: tableY,
@@ -953,7 +954,7 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
       [
         { content: '#', styles: darkHead },
         { content: 'RED CORNER', styles: { fillColor: RED_SOFT, textColor: RED } },
-        { content: 'VS', styles: darkHead },
+        { content: 'VS', styles: { ...darkHead, fontSize: 7.5, cellPadding: 0.5 } },
         { content: 'BLUE CORNER', styles: { fillColor: BLUE_SOFT, textColor: BLUE } },
         { content: 'WEIGHT', styles: darkHead },
       ],
@@ -962,7 +963,7 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
     theme: 'grid',
     styles: {
       font: 'helvetica',
-      fontSize: 7.4,
+      fontSize: 10.5,
       cellPadding: PAD,
       valign: 'middle',
       textColor: INK,
@@ -975,24 +976,25 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
       fontStyle: 'bold',
       lineColor: [203, 213, 225],
       lineWidth: 0.1,
-      fontSize: 7,
+      fontSize: 10,
       halign: 'center',
       valign: 'middle',
-      cellPadding: 1.8,
+      cellPadding: 2.6,
     },
     columnStyles: {
-      0: { cellWidth: 9, halign: 'center', fontStyle: 'bold', textColor: SLATE_700 },
-      1: { cellWidth: 66 },
+      0: { cellWidth: 11, halign: 'center', fontStyle: 'bold', fontSize: 11, textColor: SLATE_700 },
+      1: { cellWidth: 73 },
       2: {
-        cellWidth: 9,
+        cellWidth: 8,
         halign: 'center',
         fontStyle: 'bold',
-        fontSize: 6.6,
+        fontSize: 8,
+        cellPadding: 0.5,
         textColor: LIGHT_GRAY,
         fillColor: [248, 250, 252],
       },
-      3: { cellWidth: 66 },
-      4: { cellWidth: 32, halign: 'center', fontSize: 7, textColor: SLATE_700 },
+      3: { cellWidth: 73 },
+      4: { cellWidth: 31, halign: 'center', fontSize: 9.5, textColor: SLATE_700, overflow: 'linebreak' },
     },
     didParseCell: (data) => {
       if (data.section !== 'body') return
@@ -1013,34 +1015,34 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
       const tx = x + PAD
       const mid = y + height / 2
       doc.setFont('helvetica', info.won ? 'bold' : info.empty ? 'italic' : 'bold')
-      doc.setFontSize(7.8)
+      doc.setFontSize(11.5)
       doc.setTextColor(...(info.empty ? LIGHT_GRAY : INK))
-      doc.text(fitText(doc, info.won ? `${info.name}  (W)` : info.name, maxW), tx, mid - 0.4)
+      doc.text(fitText(doc, info.won ? `${info.name}  (W)` : info.name, maxW), tx, info.empty ? mid + 1.4 : mid - 0.6)
       if (info.empty) return
       doc.setFont('helvetica', 'normal')
-      doc.setFontSize(6.4)
+      doc.setFontSize(9.5)
       doc.setTextColor(...SLATE_600)
-      doc.text(fitText(doc, info.club, maxW), tx, mid + 2.6)
+      doc.text(fitText(doc, info.club, maxW), tx, mid + 3.8)
     },
     rowPageBreak: 'avoid',
     willDrawPage: (data) => {
       if (data.pageNumber === 1) return
       // Slim continuation masthead so later pages still feel designed.
       doc.setFillColor(...INK)
-      doc.rect(0, 0, pageW, 13, 'F')
+      doc.rect(0, 0, pageW, 15, 'F')
       doc.setFont('helvetica', 'bold')
-      doc.setFontSize(8)
+      doc.setFontSize(11)
       doc.setTextColor(...WHITE)
-      doc.text(fitText(doc, event?.name || 'Event', contentW - 30), pageW / 2, 6.6, { align: 'center' })
-      doc.setFontSize(6.4)
+      doc.text(fitText(doc, event?.name || 'Event', contentW - 20), pageW / 2, 7.4, { align: 'center' })
+      doc.setFontSize(7.5)
       doc.setTextColor(...LIGHT_GRAY)
-      centerSpaced('OFFICIAL FIGHT CARD  ·  CONTINUED', 10.4, 1.8)
+      centerSpaced('OFFICIAL FIGHT CARD  ·  CONTINUED', 11.8, 1.5)
       doc.setFillColor(...RED)
-      doc.rect(0, 11.7, pageW / 2, 1.3, 'F')
+      doc.rect(0, 13.7, pageW / 2, 1.3, 'F')
       doc.setFillColor(...BLUE)
-      doc.rect(pageW / 2, 11.7, pageW / 2, 1.3, 'F')
+      doc.rect(pageW / 2, 13.7, pageW / 2, 1.3, 'F')
     },
-    margin: { top: 18, left: M, right: M, bottom: 22 },
+    margin: { top: 19, left: M, right: M, bottom: 18 },
   })
 
   // ---------- Footer (centred) ----------
@@ -1049,17 +1051,17 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
     doc.setPage(i)
     doc.setDrawColor(...LINE)
     doc.setLineWidth(0.3)
-    doc.line(M, pageH - 15, pageW - M, pageH - 15)
+    doc.line(M, pageH - 13, pageW - M, pageH - 13)
 
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(7)
+    doc.setFontSize(8.5)
     doc.setTextColor(...GRAY)
-    centerSpaced('BODYMAX  ·  OFFICIAL FIGHT CARD', pageH - 10.5, 1.1)
+    centerSpaced('BODYMAX  ·  OFFICIAL FIGHT CARD', pageH - 8.4, 1)
 
     doc.setFont('helvetica', 'normal')
-    doc.setFontSize(6.8)
+    doc.setFontSize(8)
     doc.setTextColor(...LIGHT_GRAY)
-    doc.text(`PAGE ${i} OF ${pageCount}`, pageW / 2, pageH - 6.8, { align: 'center' })
+    doc.text(`PAGE ${i} OF ${pageCount}`, pageW / 2, pageH - 4.4, { align: 'center' })
   }
 
   const safeName = (event?.name || 'event')
