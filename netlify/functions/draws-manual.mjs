@@ -143,10 +143,11 @@ export default async (event) => {
     }
 
     // Create a flat list of bouts for the event (single round, no bracket rounds).
-    // Numbering continues after any other category's bouts so an all-weights card
-    // never shows duplicate bout numbers or positions.
+    // New bouts go after any other category's bouts; the whole card is then
+    // renumbered from 1 below.
     const isProEvent = ev.eventType === 'professional'
-    const remainingBouts = await Bout.find({ eventId }).select('boutNumber bracketPosition').lean()
+    const remainingBouts = await Bout.find({ eventId }).select('boutNumber bracketPosition sortOrder').lean()
+    const lastSort = remainingBouts.reduce((max, b) => Math.max(max, Number(b.sortOrder) || 0), -1)
     const lastNumber = remainingBouts.reduce((max, b) => Math.max(max, Number(b.boutNumber) || 0), 0)
     const lastPosition = remainingBouts.reduce((max, b) => {
       const n = Number(b.bracketPosition)
@@ -163,6 +164,7 @@ export default async (event) => {
         round: 1,
         roundName: 'Bout',
         boutNumber: boutNumber++,
+        sortOrder: lastSort + 1 + saved.length,
         bracketPosition: lastPosition + 1 + saved.length,
         numberOfRounds: positiveInt(p.numberOfRounds),
         minutesPerRound: positiveInt(p.minutesPerRound),
@@ -186,6 +188,17 @@ export default async (event) => {
         bout.result = { winnerId: bout.winnerId, method: 'Walkover', recordedAt: new Date() }
       }
       saved.push(await bout.save())
+    }
+
+    // Renumber the whole card 1, 2, 3… in its running order, so re-making a
+    // draw (including a smart auto draw) always starts again from bout 1.
+    const runningOrder = await Bout.find({ eventId }).sort({ sortOrder: 1, boutNumber: 1 }).select('_id').lean()
+    if (runningOrder.length) {
+      await Bout.bulkWrite(
+        runningOrder.map((b, idx) => ({
+          updateOne: { filter: { _id: b._id }, update: { $set: { sortOrder: idx, boutNumber: idx + 1, bracketPosition: idx } } },
+        }))
+      )
     }
 
     const allBouts = await Bout.find({
