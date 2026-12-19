@@ -3,6 +3,7 @@ import Event from './_shared/models/Event.js'
 import Bout from './_shared/models/Bout.js'
 import { requireRole, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
+import { renumberBouts } from './_shared/renumberBouts.js'
 
 export default async (event) => {
   event = await normalizeRequest(event)
@@ -54,7 +55,8 @@ export default async (event) => {
     }
 
     const res = await Bout.deleteMany(filter)
-    const remaining = await Bout.countDocuments({ eventId })
+    // Close the gaps so the card stays numbered 1, 2, 3…
+    const remaining = res.deletedCount ? (await renumberBouts(eventId)).length : await Bout.countDocuments({ eventId })
 
     return success({
       message: `Deleted ${res.deletedCount} bout${res.deletedCount === 1 ? '' : 's'}`,
@@ -130,16 +132,7 @@ async function removeDuplicateBoxers(eventId) {
   }
 
   // Close the gaps left by deleted bouts so the card is numbered 1, 2, 3…
-  if (deletedBouts > 0) {
-    const remaining = await Bout.find({ eventId }).sort({ sortOrder: 1, boutNumber: 1 }).select('_id').lean()
-    if (remaining.length) {
-      await Bout.bulkWrite(
-        remaining.map((b, idx) => ({
-          updateOne: { filter: { _id: b._id }, update: { $set: { sortOrder: idx, boutNumber: idx + 1, bracketPosition: idx } } },
-        }))
-      )
-    }
-  }
+  if (deletedBouts > 0) await renumberBouts(eventId)
 
   return { removed, deletedBouts }
 }

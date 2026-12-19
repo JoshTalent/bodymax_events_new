@@ -6,6 +6,7 @@ import Registration from './_shared/models/Registration.js'
 import Bout from './_shared/models/Bout.js'
 import { requireRole, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
+import { renumberBouts } from './_shared/renumberBouts.js'
 
 const ELIGIBLE = { $in: ['approved', 'eligible', 'payment_confirmed', 'weighed', 'completed'] }
 
@@ -192,14 +193,7 @@ export default async (event) => {
 
     // Renumber the whole card 1, 2, 3… in its running order, so re-making a
     // draw (including a smart auto draw) always starts again from bout 1.
-    const runningOrder = await Bout.find({ eventId }).sort({ sortOrder: 1, boutNumber: 1 }).select('_id').lean()
-    if (runningOrder.length) {
-      await Bout.bulkWrite(
-        runningOrder.map((b, idx) => ({
-          updateOne: { filter: { _id: b._id }, update: { $set: { sortOrder: idx, boutNumber: idx + 1, bracketPosition: idx } } },
-        }))
-      )
-    }
+    await renumberBouts(eventId)
 
     const allBouts = await Bout.find({
       eventId,

@@ -2,6 +2,7 @@ import { connectDB } from './_shared/db.js'
 import Event from './_shared/models/Event.js'
 import Registration from './_shared/models/Registration.js'
 import Bout from './_shared/models/Bout.js'
+import { renumberBouts } from './_shared/renumberBouts.js'
 import Boxer from './_shared/models/Boxer.js'
 import Club from './_shared/models/Club.js'
 import RoleLink from './_shared/models/RoleLink.js'
@@ -101,7 +102,11 @@ export default async (event) => {
         Bout.deleteMany({ eventId, boxerAId: null, boxerBId: null }).catch(() => {})
       }
 
-      return success({ event: ev, registrations, bouts })
+      // Cards made or trimmed before renumbering existed can start at e.g. 18
+      // or skip numbers; fix them so the page and PDF always count from 1.
+      const card = await renumberBouts(eventId, bouts)
+
+      return success({ event: ev, registrations, bouts: card })
     }
 
     const ownsEvent = (ev) => !ev.createdBy || String(ev.createdBy) === String(user._id)
