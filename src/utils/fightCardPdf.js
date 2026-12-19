@@ -962,10 +962,19 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
       corner(a, aWon, '-'),
       'vs',
       corner(bInfo, bWon, 'Bye'),
-      // "Lightweight · 57–60 kg" reads better on two short lines.
-      String(b.category?.weight || a.weight || bInfo.weight || '-').replace(/\s*·\s*/, '\n'),
+      weightCell(b.category?.weight || a.weight || bInfo.weight || '-'),
     ]
   })
+
+  // "Lightweight · 57–60 kg" reads better on two short lines: the class name
+  // in slate, the kg range in the logo orange. Drawn by hand in didDrawCell.
+  function weightCell(value) {
+    const parts = String(value).split(/\s*·\s*/)
+    const looksLikeRange = (t) => /\d/.test(t)
+    const name = parts.length > 1 ? parts[0] : looksLikeRange(parts[0]) ? '' : parts[0]
+    const range = parts.length > 1 ? parts.slice(1).join(' · ') : looksLikeRange(parts[0]) ? parts[0] : ''
+    return { content: [name, range].filter(Boolean).join('\n') || '-', _weight: { name, range } }
+  }
 
   const darkHead = { halign: 'center', valign: 'middle', fillColor: [30, 41, 59], textColor: WHITE }
   const PAD = 2.2
@@ -1027,9 +1036,34 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
     },
     willDrawCell: (data) => {
       // Corner cells are drawn by hand so the name and club get their own styles.
-      if (data.section === 'body' && data.cell.raw?._corner) data.cell.text = []
+      if (data.section === 'body' && (data.cell.raw?._corner || data.cell.raw?._weight)) data.cell.text = []
     },
     didDrawCell: (data) => {
+      const weight = data.section === 'body' && data.cell.raw?._weight
+      if (weight) {
+        const { x, y, width, height } = data.cell
+        const cx = x + width / 2
+        const mid = y + height / 2
+        const maxW = width - PAD * 2
+        // Shrink long class names (e.g. Light Heavyweight) rather than cut them.
+        const fitted = (text, style, size) => {
+          doc.setFont('helvetica', style)
+          doc.setFontSize(size)
+          const w = doc.getTextWidth(text)
+          if (w > maxW) doc.setFontSize(Math.max(7, (size * maxW) / w))
+        }
+        const lines = [
+          weight.name && { text: weight.name, style: 'normal', color: SLATE_700 },
+          weight.range && { text: weight.range, style: 'bold', color: CLUB_ORANGE },
+        ].filter(Boolean)
+        const offsets = lines.length === 2 ? [-0.9, 3.3] : [1.2]
+        lines.forEach((line, i) => {
+          fitted(line.text, line.style, 9.5)
+          doc.setTextColor(...line.color)
+          doc.text(line.text, cx, mid + offsets[i], { align: 'center' })
+        })
+        return
+      }
       const info = data.section === 'body' && data.cell.raw?._corner
       if (!info) return
       const { x, y, width, height } = data.cell
