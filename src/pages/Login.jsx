@@ -40,12 +40,11 @@ export default function Login() {
 
       <div className="relative z-10 mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-10 lg:grid-cols-2 lg:gap-16 lg:px-8">
         <div className="hidden lg:block">
-          <div className="flex items-center gap-3">
-            <Logo className="h-12 w-12 rounded-2xl shadow-xl shadow-brand-900/40" />
-            <div>
-              <p className="text-xl font-black tracking-tight text-white">Bodymax</p>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-slate-500">Events Platform</p>
-            </div>
+          <div className="inline-flex flex-col items-start gap-2">
+            <span className="inline-flex rounded-2xl bg-white px-5 py-3 shadow-xl shadow-black/30">
+              <Logo variant="full" className="h-14 w-auto" />
+            </span>
+            <p className="pl-1 text-[10px] font-semibold uppercase tracking-[0.24em] text-slate-500">Events Platform</p>
           </div>
 
           <h1 className="mt-10 max-w-lg text-4xl font-black leading-[1.08] tracking-tight text-white xl:text-5xl">

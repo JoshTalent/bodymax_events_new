@@ -988,7 +988,7 @@ export default function PublicDraws() {
           <footer className="border-t border-slate-200 bg-white py-8">
             <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
               <div className="flex items-center gap-2">
-                <Logo className="h-7 w-7" />
+                <Logo variant="full" className="h-8 w-auto" />
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">
                   {t.footerBy} <span className="text-slate-700">Bodymax</span> · {t.footerTag}
                 </p>

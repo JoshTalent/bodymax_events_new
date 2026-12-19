@@ -21,8 +21,8 @@ export function LanguageModal({ open, onSelect }) {
       <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-sm" />
       <div className="relative z-10 w-full max-w-sm overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="bg-slate-950 px-6 py-6 text-center">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 shadow-lg">
-            <Logo className="h-6 w-6" />
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-white shadow-lg">
+            <Logo tile={false} className="h-9 w-9" />
           </span>
           <h2 className="mt-4 text-lg font-bold text-white">Choose your language</h2>
           <p className="mt-1 text-sm text-slate-400">Hitamo ururimi</p>

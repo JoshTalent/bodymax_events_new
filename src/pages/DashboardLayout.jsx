@@ -73,9 +73,8 @@ function SidebarLink({ item, active, close }) {
 function BrandMark({ compact = false }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-brand-500 via-blue-600 to-indigo-700 shadow-lg shadow-brand-900/40">
-        <span className="absolute -right-2 -top-2 h-6 w-6 rounded-full bg-white/20 blur-md" />
-        <Logo className="h-6 w-6" />
+      <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white shadow-lg shadow-black/30">
+        <Logo tile={false} className="h-8 w-8" />
       </span>
       {!compact && (
         <span className="min-w-0">

@@ -853,8 +853,20 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
   const date = fmtLongDate(event?.eventDate)
   const metaLine = [date, event?.venue, event?.location].filter(Boolean).join('   ·   ')
 
+  // Full Bodymax Boxing Club wordmark for the cover, glove icon for later pages.
+  const [logo, mark] = await Promise.all([loadLogo('/logo.png'), loadLogo('/logo-mark.png')])
+
   // ---------- Masthead: dark band with a red/blue corner pin-stripe ----------
-  const titleTop = 29
+  // The wordmark has black lettering, so it sits on a white panel.
+  const logoH = 17
+  const logoW = logo ? logoH * logo.ratio : 0
+  const panelPadX = 4
+  const panelPadY = 2.2
+  const panelTop = 4.5
+  const panelBottom = logo ? panelTop + logoH + panelPadY * 2 : 14
+  const labelY = panelBottom + 5.4
+  const ruleY = labelY + 3.2
+  const titleTop = ruleY + 7.6
   const titleBottom = titleTop + (titleLines.length - 1) * 8.4
   const metaY = titleBottom + 7.4
   const bandH = (metaLine ? metaY : titleBottom) + 7.5
@@ -862,18 +874,26 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
   doc.setFillColor(...INK)
   doc.rect(0, 0, pageW, bandH, 'F')
 
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(11)
-  doc.setTextColor(...WHITE)
-  centerSpaced('BODYMAX', 12.5, 3.4)
+  if (logo) {
+    const panelW = logoW + panelPadX * 2
+    doc.setFillColor(...WHITE)
+    doc.roundedRect((pageW - panelW) / 2, panelTop, panelW, logoH + panelPadY * 2, 2.4, 2.4, 'F')
+    doc.addImage(logo.dataUrl, logo.format, (pageW - logoW) / 2, panelTop + panelPadY, logoW, logoH)
+  } else {
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(11)
+    doc.setTextColor(...WHITE)
+    centerSpaced('BODYMAX', 12.5, 3.4)
+  }
 
+  doc.setFont('helvetica', 'bold')
   doc.setFontSize(8.5)
   doc.setTextColor(...LIGHT_GRAY)
-  centerSpaced('OFFICIAL FIGHT CARD', 18.4, 2.2)
+  centerSpaced('OFFICIAL FIGHT CARD', labelY, 2.2)
 
   doc.setDrawColor(...SLATE_700)
   doc.setLineWidth(0.25)
-  doc.line(pageW / 2 - 17, 21.6, pageW / 2 + 17, 21.6)
+  doc.line(pageW / 2 - 17, ruleY, pageW / 2 + 17, ruleY)
 
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(21)
@@ -1030,10 +1050,11 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
       // Slim continuation masthead so later pages still feel designed.
       doc.setFillColor(...INK)
       doc.rect(0, 0, pageW, 15, 'F')
+      if (mark) drawLogoBadge(doc, mark, { x: M, y: 1.6, w: 10.6, h: 10.6, radius: 1.6 })
       doc.setFont('helvetica', 'bold')
       doc.setFontSize(11)
       doc.setTextColor(...WHITE)
-      doc.text(fitText(doc, event?.name || 'Event', contentW - 20), pageW / 2, 7.4, { align: 'center' })
+      doc.text(fitText(doc, event?.name || 'Event', contentW - 32), pageW / 2, 7.4, { align: 'center' })
       doc.setFontSize(7.5)
       doc.setTextColor(...LIGHT_GRAY)
       centerSpaced('OFFICIAL FIGHT CARD  ·  CONTINUED', 11.8, 1.5)
@@ -1668,7 +1689,8 @@ export async function buildFightCardPdf({ event, bouts }) {
   const pageH = doc.internal.pageSize.getHeight()
   const contentW = pageW - M * 2
 
-  const logo = await loadLogo('/logo.png')
+  // Square glove icon: it fits the small corner badges on this card.
+  const logo = await loadLogo('/logo-mark.png')
   const date = fmtLongDate(event?.eventDate)
   const metaLine = [date, event?.venue, event?.location].filter(Boolean).join(' · ')
   const totalRounds = bouts.reduce((sum, b) => sum + (Number(b.numberOfRounds) || 0), 0)
