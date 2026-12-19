@@ -53,6 +53,14 @@ const EventSchema = new mongoose.Schema(
     weighInDate: { type: Date, default: null },
     competitionDates: [{ type: Date }],
 
+    // Amateur fight times: the promoter sets when the first bout starts and
+    // the gap between bouts; each bout's time follows from its place on the
+    // card, so re-ordering or re-drawing never leaves stale times behind.
+    drawSchedule: {
+      startTime: { type: String, trim: true, default: '' }, // 24-hour HH:mm, '' = not set
+      intervalMinutes: { type: Number, default: 15, min: 1, max: 180 },
+    },
+
     // Structured weight classes: { name, minKg, maxKg }. `maxKg: null` means
     // an open-ended class ("Over 92 kg"). `weightCategories` below stays in
     // sync as the derived display labels used by registrations and draws.

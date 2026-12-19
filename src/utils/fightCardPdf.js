@@ -1,3 +1,4 @@
+import { computeBoutTimes } from './boutSchedule.js'
 // Builds a premium printable "official fight card" PDF for an event.
 // Only the fight card is included — no hero, stats or side rail.
 // Every card carries real boxer data (gender, weight category, record, age).
@@ -951,14 +952,21 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
     _corner: { name: info.name || fallback, club: info.club || 'Individual', won, empty: !info.name },
   })
 
+  // Fight times, when the promoter set a first-bout time for the card.
+  const times = computeBoutTimes(bouts, event?.drawSchedule)
+  const hasTimes = times.size > 0
+  const T = hasTimes ? 1 : 0 // column offset when the TIME column is shown
+
   const rows = bouts.map((b, i) => {
     const a = infoOf(b.boxerAId, b)
     const bInfo = infoOf(b.boxerBId, b)
     const winnerRegId = b.winnerId && typeof b.winnerId === 'object' ? b.winnerId._id : b.winnerId
     const aWon = !!winnerRegId && String(winnerRegId) === String(b.boxerAId?._id)
     const bWon = !!winnerRegId && String(winnerRegId) === String(b.boxerBId?._id)
+    const time = times.get(String(b._id))
     return [
       String(b.boutNumber ?? i + 1),
+      ...(hasTimes ? [time ? { content: time } : { content: '—', styles: { textColor: LIGHT_GRAY, fontStyle: 'normal' } }] : []),
       corner(a, aWon, '-'),
       'vs',
       corner(bInfo, bWon, 'Bye'),
@@ -984,6 +992,7 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
     head: [
       [
         { content: '#', styles: darkHead },
+        ...(hasTimes ? [{ content: 'TIME', styles: darkHead }] : []),
         { content: 'RED CORNER', styles: { fillColor: RED_SOFT, textColor: RED } },
         { content: 'VS', styles: { ...darkHead, fontSize: 7.5, cellPadding: 0.5 } },
         { content: 'BLUE CORNER', styles: { fillColor: BLUE_SOFT, textColor: BLUE } },
@@ -1012,10 +1021,12 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
       valign: 'middle',
       cellPadding: 2.6,
     },
+    // With a TIME column the corners give up a little width to make room.
     columnStyles: {
-      0: { cellWidth: 11, halign: 'center', fontStyle: 'bold', fontSize: 11, textColor: SLATE_700 },
-      1: { cellWidth: 73 },
-      2: {
+      0: { cellWidth: hasTimes ? 10 : 11, halign: 'center', fontStyle: 'bold', fontSize: 11, textColor: SLATE_700 },
+      ...(hasTimes ? { 1: { cellWidth: 16, halign: 'center', fontStyle: 'bold', fontSize: 10.5, textColor: INK } } : {}),
+      [1 + T]: { cellWidth: hasTimes ? 66 : 73 },
+      [2 + T]: {
         cellWidth: 8,
         halign: 'center',
         fontStyle: 'bold',
@@ -1024,13 +1035,13 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
         textColor: LIGHT_GRAY,
         fillColor: [248, 250, 252],
       },
-      3: { cellWidth: 73 },
-      4: { cellWidth: 31, halign: 'center', fontSize: 9.5, textColor: SLATE_700, overflow: 'linebreak' },
+      [3 + T]: { cellWidth: hasTimes ? 66 : 73 },
+      [4 + T]: { cellWidth: hasTimes ? 30 : 31, halign: 'center', fontSize: 9.5, textColor: SLATE_700, overflow: 'linebreak' },
     },
     didParseCell: (data) => {
       if (data.section !== 'body') return
       // Light striping keeps long cards easy to follow across the two corners.
-      if (data.row.index % 2 === 1 && data.column.index !== 2) {
+      if (data.row.index % 2 === 1 && data.column.index !== 2 + T) {
         data.cell.styles.fillColor = [250, 250, 251]
       }
     },

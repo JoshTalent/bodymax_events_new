@@ -43,6 +43,22 @@ export default async (event) => {
       body.weightCategories = weightCategoryLabels(body.weightClasses)
     }
 
+    if (body.drawSchedule !== undefined) {
+      const raw = String(body.drawSchedule?.startTime ?? '').trim()
+      const match = raw.match(/^(\d{1,2}):(\d{2})$/)
+      if (raw && (!match || Number(match[1]) > 23 || Number(match[2]) > 59)) {
+        return errorResponse({ message: 'Start time must be a valid time, e.g. 14:00', status: 400 })
+      }
+      const interval = Number(body.drawSchedule?.intervalMinutes ?? 15)
+      if (!Number.isInteger(interval) || interval < 1 || interval > 180) {
+        return errorResponse({ message: 'Minutes between bouts must be a whole number from 1 to 180', status: 400 })
+      }
+      body.drawSchedule = {
+        startTime: match ? String(Number(match[1])).padStart(2, '0') + ':' + match[2] : '',
+        intervalMinutes: interval,
+      }
+    }
+
     let ev
     if (existing.registrationToken) {
       ev = await Event.findByIdAndUpdate(id, body, { new: true, runValidators: true }).lean()

@@ -13,6 +13,7 @@ import { Icon } from '../../components/Icons.jsx'
 import { RadialProgress, BarList } from '../../components/Charts.jsx'
 import { cn } from '../../utils/cn.js'
 import { buildFightCardPdf } from '../../utils/fightCardPdf.js'
+import { computeBoutTimes, DEFAULT_BOUT_INTERVAL } from '../../utils/boutSchedule.js'
 import {
   ELIGIBLE_STATUS,
   loadRules,
@@ -399,7 +400,83 @@ function BoutTiming({ bout, disabled, onSave, isPro }) {
   )
 }
 
-function BoutCard({ bout, index, total, onEditBoxer, onRemoveBoxer, onSwap, onMove, onDeleteBout, onAddBoxer, onSaveTiming, disabled, isPro, canReorder = true }) {
+// Amateur cards: set the first bout's time once; every later bout follows
+// at a fixed gap, so nobody has to type a time per bout.
+function FightTimes({ schedule, onSave, disabled }) {
+  const savedStart = schedule?.startTime || ''
+  const savedInterval = Number(schedule?.intervalMinutes) || DEFAULT_BOUT_INTERVAL
+  const [start, setStart] = useState(savedStart)
+  const [gap, setGap] = useState(String(savedInterval))
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setStart(savedStart)
+    setGap(String(savedInterval))
+  }, [savedStart, savedInterval])
+
+  const intervalNum = Number(gap)
+  const valid = Number.isInteger(intervalNum) && intervalNum >= 1 && intervalNum <= 180
+  const dirty = start !== savedStart || intervalNum !== savedInterval
+
+  const save = async (e) => {
+    e?.preventDefault()
+    if (!valid || !dirty) return
+    setSaving(true)
+    try {
+      await onSave({ startTime: start, intervalMinutes: intervalNum })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-100 bg-amber-50/40 px-5 py-3">
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em] text-slate-600">
+        <Icon name="clock" className="h-3.5 w-3.5 text-amber-600" />
+        Fight times
+      </span>
+      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+        First bout
+        <input
+          type="time"
+          value={start}
+          onChange={(e) => setStart(e.target.value)}
+          disabled={disabled || saving}
+          className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold text-slate-900 tabular-nums focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+          aria-label="Time of the first bout"
+        />
+      </label>
+      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+        then every
+        <input
+          type="number"
+          min={1}
+          max={180}
+          inputMode="numeric"
+          value={gap}
+          onChange={(e) => setGap(e.target.value)}
+          disabled={disabled || saving}
+          className={cn('h-8 w-16 rounded-lg border bg-white px-2 text-xs font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2', valid ? 'border-slate-200 focus:border-brand-400 focus:ring-brand-100' : 'border-rose-300 focus:ring-rose-100')}
+          aria-label="Minutes between bouts"
+        />
+        min
+      </label>
+      <Button type="submit" size="sm" className="h-8" disabled={disabled || saving || !dirty || !valid}>
+        {saving ? <Spinner className="h-3.5 w-3.5 border-white" /> : 'Save times'}
+      </Button>
+      {savedStart && !dirty && (
+        <button type="button" onClick={() => onSave({ startTime: '', intervalMinutes: savedInterval })} disabled={disabled || saving} className="text-[11px] font-bold text-slate-400 hover:text-rose-600">
+          Clear
+        </button>
+      )}
+      <span className="w-full text-[10px] text-slate-500 sm:w-auto">
+        {savedStart ? 'Times follow the card order and update when bouts move. Byes get no time.' : 'Set the first bout and each bout gets its time automatically.'}
+      </span>
+    </form>
+  )
+}
+
+function BoutCard({ bout, index, total, onEditBoxer, onRemoveBoxer, onSwap, onMove, onDeleteBout, onAddBoxer, onSaveTiming, disabled, isPro, canReorder = true, slotTime = '' }) {
   const a = bout.boxerAId
   const b = bout.boxerBId
   const isBye = !a || !b
@@ -454,6 +531,12 @@ function BoutCard({ bout, index, total, onEditBoxer, onRemoveBoxer, onSwap, onMo
                 {bout.titleFight && (
                   <span className={cn('rounded-md px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide ring-1 ring-inset', bout.boutType === 'main_event' ? 'bg-amber-900 text-amber-100 ring-amber-600' : 'bg-amber-50 text-amber-700 ring-amber-200')}>
                     Title Fight · {bout.titleName || 'Championship'}
+                  </span>
+                )}
+                {!isPro && slotTime && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-black text-amber-800 ring-1 ring-inset ring-amber-200 tabular-nums">
+                    <Icon name="clock" className="h-3 w-3" />
+                    {slotTime}
                   </span>
                 )}
                 {isPro && bout.scheduledTime && (
@@ -1478,6 +1561,19 @@ export default function Draws() {
     }
   }
 
+  // Amateur fight times come from the full card, not the filtered scope.
+  const boutTimes = isPro ? new Map() : computeBoutTimes(allBouts || [], event?.drawSchedule)
+
+  const saveFightTimes = async (drawSchedule) => {
+    try {
+      const d = await api(`/events/update?id=${id}`, { method: 'PATCH', body: { drawSchedule } })
+      mutate((prev) => (prev ? { ...prev, event: { ...prev.event, drawSchedule: d.event?.drawSchedule || drawSchedule } } : prev))
+      toast(drawSchedule.startTime ? `Fight times set — first bout at ${drawSchedule.startTime}` : 'Fight times cleared')
+    } catch (err) {
+      toast(err.message, 'error')
+    }
+  }
+
   // Counts per scope chip, from the full card (not the filtered one).
   const boutsPerWeight = (allBouts || []).reduce((acc, b) => {
     const k = b.category?.weight || ''
@@ -1768,6 +1864,8 @@ export default function Draws() {
                 </div>
               </div>
 
+              {!isPro && <FightTimes schedule={event?.drawSchedule} onSave={saveFightTimes} disabled={acting} />}
+
               {visible.length === 0 ? (
                 <Empty title="No matching bouts" message="Try a different name, club or bout number." />
               ) : layout === 'compact' ? (
@@ -1810,7 +1908,7 @@ export default function Draws() {
                             <td className="px-3 py-2.5">
                               <span className="block max-w-[150px] truncate font-bold text-slate-700">{(b.category?.weight || 'Open').split(' · ')[0]}</span>
                               <span className="block text-[10px] text-slate-400 tabular-nums">
-                                {[b.category?.age, b.numberOfRounds ? `${b.numberOfRounds}×${b.minutesPerRound || '?'} min` : null, isPro ? b.scheduledTime : null].filter(Boolean).join(' · ') || '—'}
+                                {[isPro ? b.scheduledTime : boutTimes.get(String(b._id)), b.category?.age, b.numberOfRounds ? `${b.numberOfRounds}×${b.minutesPerRound || '?'} min` : null].filter(Boolean).join(' · ') || '—'}
                               </span>
                             </td>
                             <td className="px-2 py-2.5"><StatusPill status={b.status} /></td>
@@ -1873,6 +1971,7 @@ export default function Draws() {
                           disabled={acting}
                           canReorder={!q}
                           isPro={isPro}
+                          slotTime={boutTimes.get(String(b._id)) || ''}
                         />
                       </Fragment>
                     )
