@@ -84,13 +84,63 @@ export default async (event) => {
       }
     }
 
-    // Remove existing drawn bouts for this event/category (allow re-making the draw)
-    await Bout.deleteMany({
-      eventId,
+    const sameCategory = {
       'category.weight': weight,
       'category.age': age,
       'category.gender': gender,
+    }
+    const usedSet = new Set(usedIds.map(String))
+
+    // A boxer can only fight once per event. Bouts in other categories (e.g. an
+    // older draw made before weights were set) may still hold these boxers, so
+    // they are pulled out of those bouts below. Bouts that already have a real
+    // result are never rewritten.
+    const elsewhere = await Bout.find({
+      eventId,
+      $nor: [sameCategory],
+      $or: [{ boxerAId: { $in: usedIds } }, { boxerBId: { $in: usedIds } }],
     })
+      .populate({ path: 'boxerAId', select: 'boxerId', populate: { path: 'boxerId', select: 'fullName' } })
+      .populate({ path: 'boxerBId', select: 'boxerId', populate: { path: 'boxerId', select: 'fullName' } })
+
+    const locked = elsewhere.find(
+      (b) => ['completed', 'in_progress'].includes(b.status) && b.boxerAId && b.boxerBId
+    )
+    if (locked) {
+      const reg = usedSet.has(String(locked.boxerAId?._id)) ? locked.boxerAId : locked.boxerBId
+      const name = reg?.boxerId?.fullName || 'A selected boxer'
+      return errorResponse({
+        message: `${name} already fought in bout ${locked.boutNumber}. Remove that result before drawing them again.`,
+        status: 400,
+      })
+    }
+
+    // Remove existing drawn bouts for this event/category (allow re-making the draw)
+    await Bout.deleteMany({ eventId, ...sameCategory })
+
+    for (const bout of elsewhere) {
+      const keepA = bout.boxerAId && !usedSet.has(String(bout.boxerAId._id)) ? bout.boxerAId._id : null
+      const keepB = bout.boxerBId && !usedSet.has(String(bout.boxerBId._id)) ? bout.boxerBId._id : null
+      if (!keepA && !keepB) {
+        await Bout.deleteOne({ _id: bout._id })
+        continue
+      }
+      // The boxer left behind gets a bye, which the promoter can fill later.
+      const lone = keepA || keepB
+      await Bout.updateOne(
+        { _id: bout._id },
+        {
+          $set: {
+            boxerAId: keepA,
+            boxerBId: keepB,
+            status: 'walkover',
+            winnerId: lone,
+            loserId: null,
+            result: { winnerId: lone, method: 'Walkover', round: null, notes: 'Bye in draw', recordedAt: new Date() },
+          },
+        }
+      )
+    }
 
     // Create a flat list of bouts for the event (single round, no bracket rounds).
     // Numbering continues after any other category's bouts so an all-weights card
