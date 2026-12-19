@@ -1448,6 +1448,36 @@ export default function Draws() {
 
   const scopeLabel = [weight || 'All weights', age || 'All ages'].join(' · ')
 
+  // Boxers placed in more than one bout (left over from an older draw).
+  const duplicateNames = (() => {
+    const seen = new Map()
+    for (const b of allBouts || []) {
+      for (const reg of [b.boxerAId, b.boxerBId]) {
+        if (!reg?._id) continue
+        const key = String(reg._id)
+        const entry = seen.get(key) || { name: reg.boxerId?.fullName || 'Unknown boxer', count: 0 }
+        entry.count += 1
+        seen.set(key, entry)
+      }
+    }
+    return [...seen.values()].filter((e) => e.count > 1).map((e) => e.name)
+  })()
+
+  const removeDuplicates = async () => {
+    const n = duplicateNames.length
+    if (!window.confirm(`${n} boxer${n === 1 ? ' is' : 's are'} in more than one bout. Keep each boxer in their newest bout and remove the older copies?`)) return
+    setActing(true)
+    try {
+      const d = await api(`/draws/delete?eventId=${id}`, { method: 'POST', body: { duplicates: true } })
+      toast(d.message || 'Duplicates removed')
+      await reloadDraw()
+    } catch (err) {
+      toast(err.message, 'error')
+    } finally {
+      setActing(false)
+    }
+  }
+
   // Counts per scope chip, from the full card (not the filtered one).
   const boutsPerWeight = (allBouts || []).reduce((acc, b) => {
     const k = b.category?.weight || ''
@@ -1576,6 +1606,25 @@ export default function Draws() {
           </div>
         </div>
       </section>
+
+      {duplicateNames.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center">
+          <Icon name="alert" className="h-5 w-5 shrink-0 text-amber-600" />
+          <div className="min-w-0 flex-1 text-sm text-amber-900">
+            <p className="font-bold">
+              {duplicateNames.length} boxer{duplicateNames.length === 1 ? ' is' : 's are'} in more than one bout
+            </p>
+            <p className="mt-0.5 text-amber-800">
+              {duplicateNames.slice(0, 6).join(', ')}
+              {duplicateNames.length > 6 ? ` and ${duplicateNames.length - 6} more` : ''}. They will appear twice on the fight card.
+            </p>
+          </div>
+          <Button size="sm" className="h-9 shrink-0" onClick={removeDuplicates} disabled={acting}>
+            {acting ? <Spinner className="mr-1.5 h-3.5 w-3.5" /> : null}
+            Remove duplicates
+          </Button>
+        </div>
+      )}
 
       {/* Scope bar */}
       <div className="sticky top-14 z-20 -mx-1 px-1 md:top-[76px]">

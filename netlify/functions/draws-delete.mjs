@@ -24,6 +24,16 @@ export default async (event) => {
     const ev = await Event.findById(eventId)
     if (!ev) return errorResponse({ message: 'Event not found', status: 404 })
 
+    if (body.duplicates === true) {
+      const cleaned = await removeDuplicateBoxers(eventId)
+      return success({
+        message: cleaned.removed
+          ? `Removed ${cleaned.removed} duplicate place${cleaned.removed === 1 ? '' : 's'} from the draw`
+          : 'No duplicate boxers found',
+        ...cleaned,
+      })
+    }
+
     let filter = { eventId }
 
     if (Array.isArray(body.boutIds) && body.boutIds.length > 0) {
@@ -54,4 +64,82 @@ export default async (event) => {
   } catch (err) {
     return errorResponse(err)
   }
+}
+
+const hasRealResult = (b) => ['completed', 'in_progress'].includes(b.status) && b.boxerAId && b.boxerBId
+
+// A boxer fights once per event. When a boxer sits in more than one bout (left
+// over from an older draw), keep one place and take them out of the rest:
+// prefer a bout with a real result, then one with a weight category, then the
+// newest. Bouts with real results are never rewritten.
+async function removeDuplicateBoxers(eventId) {
+  const bouts = await Bout.find({ eventId }).lean()
+  const placesByReg = new Map()
+  for (const b of bouts) {
+    for (const slot of [b.boxerAId, b.boxerBId]) {
+      if (!slot) continue
+      const key = String(slot)
+      if (!placesByReg.has(key)) placesByReg.set(key, [])
+      placesByReg.get(key).push(b)
+    }
+  }
+
+  const rank = (b) => [hasRealResult(b) ? 1 : 0, b.category?.weight ? 1 : 0, new Date(b.createdAt || 0).getTime()]
+  const better = (x, y) => {
+    const [a, c] = [rank(x), rank(y)]
+    for (let i = 0; i < a.length; i++) if (a[i] !== c[i]) return a[i] > c[i]
+    return false
+  }
+
+  const keeper = new Map()
+  for (const [reg, places] of placesByReg) {
+    if (places.length < 2) continue
+    keeper.set(reg, places.reduce((best, b) => (better(b, best) ? b : best)))
+  }
+
+  let removed = 0
+  let deletedBouts = 0
+  for (const b of bouts) {
+    if (hasRealResult(b)) continue
+    const drop = (slot) => slot && keeper.has(String(slot)) && String(keeper.get(String(slot))._id) !== String(b._id)
+    const dropA = drop(b.boxerAId)
+    const dropB = drop(b.boxerBId)
+    if (!dropA && !dropB) continue
+    removed += (dropA ? 1 : 0) + (dropB ? 1 : 0)
+    const keepA = dropA ? null : b.boxerAId || null
+    const keepB = dropB ? null : b.boxerBId || null
+    if (!keepA && !keepB) {
+      await Bout.deleteOne({ _id: b._id })
+      deletedBouts += 1
+      continue
+    }
+    const lone = keepA || keepB
+    await Bout.updateOne(
+      { _id: b._id },
+      {
+        $set: {
+          boxerAId: keepA,
+          boxerBId: keepB,
+          status: 'walkover',
+          winnerId: lone,
+          loserId: null,
+          result: { winnerId: lone, method: 'Walkover', round: null, notes: 'Bye in draw', recordedAt: new Date() },
+        },
+      }
+    )
+  }
+
+  // Close the gaps left by deleted bouts so the card is numbered 1, 2, 3…
+  if (deletedBouts > 0) {
+    const remaining = await Bout.find({ eventId }).sort({ sortOrder: 1, boutNumber: 1 }).select('_id').lean()
+    if (remaining.length) {
+      await Bout.bulkWrite(
+        remaining.map((b, idx) => ({
+          updateOne: { filter: { _id: b._id }, update: { $set: { sortOrder: idx, boutNumber: idx + 1, bracketPosition: idx } } },
+        }))
+      )
+    }
+  }
+
+  return { removed, deletedBouts }
 }
