@@ -955,7 +955,6 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
   // Fight times, when the promoter set a first-bout time for the card.
   const times = computeBoutTimes(bouts, event?.drawSchedule)
   const hasTimes = times.size > 0
-  const T = hasTimes ? 1 : 0 // column offset when the TIME column is shown
 
   const rows = bouts.map((b, i) => {
     const a = infoOf(b.boxerAId, b)
@@ -966,11 +965,12 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
     const time = times.get(String(b._id))
     return [
       String(b.boutNumber ?? i + 1),
-      ...(hasTimes ? [time ? { content: time } : { content: '—', styles: { textColor: LIGHT_GRAY, fontStyle: 'normal' } }] : []),
       corner(a, aWon, '-'),
       'vs',
       corner(bInfo, bWon, 'Bye'),
       weightCell(b.category?.weight || a.weight || bInfo.weight || '-'),
+      // TIME sits last, beside WEIGHT.
+      ...(hasTimes ? [time ? { content: time } : { content: '—', styles: { textColor: LIGHT_GRAY, fontStyle: 'normal' } }] : []),
     ]
   })
 
@@ -992,11 +992,11 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
     head: [
       [
         { content: '#', styles: darkHead },
-        ...(hasTimes ? [{ content: 'TIME', styles: darkHead }] : []),
         { content: 'RED CORNER', styles: { fillColor: RED_SOFT, textColor: RED } },
         { content: 'VS', styles: { ...darkHead, fontSize: 7.5, cellPadding: 0.5 } },
         { content: 'BLUE CORNER', styles: { fillColor: BLUE_SOFT, textColor: BLUE } },
         { content: 'WEIGHT', styles: darkHead },
+        ...(hasTimes ? [{ content: 'TIME', styles: darkHead }] : []),
       ],
     ],
     body: rows,
@@ -1024,9 +1024,8 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
     // With a TIME column the corners give up a little width to make room.
     columnStyles: {
       0: { cellWidth: hasTimes ? 10 : 11, halign: 'center', fontStyle: 'bold', fontSize: 11, textColor: SLATE_700 },
-      ...(hasTimes ? { 1: { cellWidth: 16, halign: 'center', fontStyle: 'bold', fontSize: 10.5, textColor: INK } } : {}),
-      [1 + T]: { cellWidth: hasTimes ? 66 : 73 },
-      [2 + T]: {
+      1: { cellWidth: hasTimes ? 66 : 73 },
+      2: {
         cellWidth: 8,
         halign: 'center',
         fontStyle: 'bold',
@@ -1035,13 +1034,14 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
         textColor: LIGHT_GRAY,
         fillColor: [248, 250, 252],
       },
-      [3 + T]: { cellWidth: hasTimes ? 66 : 73 },
-      [4 + T]: { cellWidth: hasTimes ? 30 : 31, halign: 'center', fontSize: 9.5, textColor: SLATE_700, overflow: 'linebreak' },
+      3: { cellWidth: hasTimes ? 66 : 73 },
+      4: { cellWidth: hasTimes ? 30 : 31, halign: 'center', fontSize: 9.5, textColor: SLATE_700, overflow: 'linebreak' },
+      ...(hasTimes ? { 5: { cellWidth: 16, halign: 'center', fontStyle: 'bold', fontSize: 10.5, textColor: INK } } : {}),
     },
     didParseCell: (data) => {
       if (data.section !== 'body') return
       // Light striping keeps long cards easy to follow across the two corners.
-      if (data.row.index % 2 === 1 && data.column.index !== 2 + T) {
+      if (data.row.index % 2 === 1 && data.column.index !== 2) {
         data.cell.styles.fillColor = [250, 250, 251]
       }
     },
