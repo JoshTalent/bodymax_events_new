@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { cn } from '../utils/cn'
 
 export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
@@ -18,7 +19,9 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
 
   if (!open) return null
 
-  return (
+  // Render at the top of the page so no parent stacking context (or the
+  // mobile bottom navigation) can sit above the dialog and hide its buttons.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
       <div className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm animate-fade" onClick={onClose} />
       <div
@@ -41,6 +44,7 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
         <div className="max-h-[70vh] flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
