@@ -1053,7 +1053,7 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
           if (w > maxW) doc.setFontSize(Math.max(7, (size * maxW) / w))
         }
         const lines = [
-          weight.name && { text: weight.name, style: 'normal', color: SLATE_700 },
+          weight.name && { text: weight.name, style: 'bold', color: SLATE_700 },
           weight.range && { text: weight.range, style: 'bold', color: CLUB_ORANGE },
         ].filter(Boolean)
         const offsets = lines.length === 2 ? [-0.9, 3.3] : [1.2]
