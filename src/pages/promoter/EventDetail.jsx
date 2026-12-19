@@ -169,6 +169,9 @@ export default function EventDetail() {
   const [clubFormOpen, setClubFormOpen] = useState(false)
   const [clubForm, setClubForm] = useState({ name: '', contactName: '', contactEmail: '', contactPhone: '', address: '' })
   const [clubSaving, setClubSaving] = useState(false)
+  const [renameGroup, setRenameGroup] = useState(null)
+  const [renameValue, setRenameValue] = useState('')
+  const [renaming, setRenaming] = useState(false)
 
   const [boxerModal, setBoxerModal] = useState(false)
   const [boxerMode, setBoxerMode] = useState('existing')
@@ -727,6 +730,44 @@ export default function EventDetail() {
       toast(err.message, 'error')
     } finally {
       setClubSaving(false)
+    }
+  }
+
+  const openRename = (group) => {
+    setRenameGroup(group)
+    setRenameValue(group.name === 'Unattached' ? '' : group.name)
+  }
+
+  // Club names are stored on the club profile, each boxer and each entry, so
+  // the server updates them together; then the workspace reloads.
+  const renameClub = async (e) => {
+    e?.preventDefault()
+    const name = renameValue.trim().replace(/\s+/g, ' ')
+    if (!name) {
+      toast('Club name is required', 'error')
+      return
+    }
+    if (name === renameGroup.name) {
+      setRenameGroup(null)
+      return
+    }
+    setRenaming(true)
+    try {
+      const body = renameGroup.club?._id
+        ? { eventId: id, clubId: renameGroup.club._id, name }
+        : { eventId: id, fromName: renameGroup.name, name }
+      const d = await api('/event-clubs', { method: 'PATCH', body })
+      if (renameGroup.club?._id) {
+        setAssignedClubs(assignedClubs.map((c) => (String(c._id) === String(renameGroup.club._id) ? { ...c, name } : c)))
+      }
+      if (clubFilter === renameGroup.key) setClubFilter('all')
+      toast(`Club renamed to ${d.name || name}`)
+      setRenameGroup(null)
+      load()
+    } catch (err) {
+      toast(err.message, 'error')
+    } finally {
+      setRenaming(false)
     }
   }
 
@@ -1595,19 +1636,26 @@ export default function EventDetail() {
                       View boxers
                       <Icon name="arrowRight" className="h-3.5 w-3.5" />
                     </button>
-                    {g.assigned ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                        disabled={clubBusy === g.club?._id}
-                        onClick={() => removeClub(g.club._id)}
-                      >
-                        {clubBusy === g.club?._id ? 'Removing…' : 'Remove'}
-                      </Button>
-                    ) : (
-                      <span className="text-[10px] font-medium text-slate-400">From registration link</span>
-                    )}
+                    <div className="flex items-center gap-1">
+                      {canManage && (g.club || g.name !== 'Unattached') && (
+                        <Button size="sm" variant="ghost" className="text-slate-600 hover:bg-slate-100 hover:text-slate-900" onClick={() => openRename(g)}>
+                          Rename
+                        </Button>
+                      )}
+                      {g.assigned ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                          disabled={clubBusy === g.club?._id}
+                          onClick={() => removeClub(g.club._id)}
+                        >
+                          {clubBusy === g.club?._id ? 'Removing…' : 'Remove'}
+                        </Button>
+                      ) : (
+                        <span className="text-[10px] font-medium text-slate-400">From registration link</span>
+                      )}
+                    </div>
                   </div>
                 </article>
               ))}
@@ -2125,6 +2173,27 @@ export default function EventDetail() {
           <Input label="Address" value={clubForm.address} onChange={(e) => setClubForm({ ...clubForm, address: e.target.value })} />
           <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
             This creates the club profile and assigns it to this event. A login account can be added later from Users.
+          </p>
+        </form>
+      </Modal>
+
+      <Modal
+        open={!!renameGroup}
+        onClose={() => setRenameGroup(null)}
+        title="Rename club"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRenameGroup(null)}>Cancel</Button>
+            <Button onClick={renameClub} disabled={renaming}>{renaming ? <Spinner className="h-4 w-4 border-white" /> : 'Save name'}</Button>
+          </>
+        }
+      >
+        <form onSubmit={renameClub} className="space-y-4">
+          <Input label="Club name" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} required autoFocus placeholder="e.g. Nyamirambo Boxing Club" />
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
+            {renameGroup?.club
+              ? 'Renames the club profile and every boxer in it, including on draws and fight cards.'
+              : `Renames the club for the ${renameGroup?.boxers?.length || 0} boxer${renameGroup?.boxers?.length === 1 ? '' : 's'} in this event who registered under this name, including on draws and fight cards.`}
           </p>
         </form>
       </Modal>

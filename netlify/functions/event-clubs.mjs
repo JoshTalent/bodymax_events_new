@@ -38,6 +38,10 @@ export default async (event) => {
       return success({ clubs: ev.clubIds || [] })
     }
 
+    if (method === 'PATCH') {
+      return renameClub({ ev, clubId, fromName: body.fromName, name: body.name })
+    }
+
     if (!clubId) {
       return errorResponse({ message: 'clubId is required', status: 400 })
     }
@@ -94,4 +98,51 @@ export default async (event) => {
   } catch (err) {
     return errorResponse(err)
   }
+}
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+
+// Rename a club as it appears in this event. The club name is stored on the
+// Club profile, on each Boxer and on each Registration, so all three are kept
+// in step. A club profile (clubId) is renamed everywhere it is used; a club that
+// only exists as a name typed on the registration form (fromName) is renamed
+// for this event's entries.
+async function renameClub({ ev, clubId, fromName, name }) {
+  const newName = String(name || '').trim().replace(/\s+/g, ' ')
+  if (!newName) return errorResponse({ message: 'Club name is required', status: 400 })
+  if (newName.length > 120) return errorResponse({ message: 'Club name is too long', status: 400 })
+
+  if (clubId) {
+    const club = await Club.findById(clubId)
+    if (!club) return errorResponse({ message: 'Club not found', status: 404 })
+    const clash = await Club.findOne({ _id: { $ne: club._id }, name: new RegExp(`^${escapeRegex(newName)}$`, 'i') }).lean()
+    if (clash) return errorResponse({ message: 'Another club already has this name', status: 400 })
+
+    club.name = newName
+    await club.save()
+    const boxers = await Boxer.find({ clubId: club._id }).select('_id').lean()
+    const boxerIds = boxers.map((b) => b._id)
+    await Boxer.updateMany({ clubId: club._id }, { $set: { clubName: newName } })
+    const regs = boxerIds.length
+      ? await Registration.updateMany({ boxerId: { $in: boxerIds } }, { $set: { clubName: newName } })
+      : { modifiedCount: 0 }
+    return success({ message: 'Club renamed', name: newName, boxers: boxerIds.length, registrations: regs.modifiedCount })
+  }
+
+  if (!String(fromName || '').trim()) {
+    return errorResponse({ message: 'clubId or fromName is required', status: 400 })
+  }
+
+  // Entries grouped under this name on the event page: boxers with no club
+  // profile whose club name matches, ignoring case and spaces.
+  const regs = await Registration.find({ eventId: ev._id }).populate({ path: 'boxerId', select: 'clubId clubName' }).lean()
+  const matches = regs.filter((r) => !r.boxerId?.clubId && sameName(r.boxerId?.clubName || r.clubName, fromName))
+  if (!matches.length) return errorResponse({ message: 'No boxers in this event use that club name', status: 404 })
+
+  const regIds = matches.map((r) => r._id)
+  const boxerIds = matches.map((r) => r.boxerId?._id).filter(Boolean)
+  await Registration.updateMany({ _id: { $in: regIds } }, { $set: { clubName: newName } })
+  if (boxerIds.length) await Boxer.updateMany({ _id: { $in: boxerIds }, clubId: null }, { $set: { clubName: newName } })
+  return success({ message: 'Club renamed', name: newName, boxers: boxerIds.length, registrations: regIds.length })
 }
