@@ -26,6 +26,8 @@ const AMBER = [180, 83, 9]
 const AMBER_SOFT = [255, 251, 235]
 const SLATE_SOFT = [241, 245, 249]
 const GOLD = [245, 158, 11]
+// Brand orange from the Bodymax logo, darkened so small text stays readable.
+const CLUB_ORANGE = [196, 106, 6]
 
 const STATUS = {
   scheduled: { label: 'SCHEDULED', bg: BLUE_SOFT, fg: [29, 78, 216], rail: [96, 165, 250] },
@@ -1041,7 +1043,7 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
       if (info.empty) return
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(9.5)
-      doc.setTextColor(...SLATE_600)
+      doc.setTextColor(...CLUB_ORANGE)
       doc.text(fitText(doc, info.club, maxW), tx, mid + 3.8)
     },
     rowPageBreak: 'avoid',
