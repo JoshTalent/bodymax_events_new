@@ -6,10 +6,11 @@ import { WEIGH_STATES, weighInRows, weighInTotals } from '../utils/weighIn.js'
 import { useToast } from '../context/ToastContext.jsx'
 import { StatusBadge } from './Badge.jsx'
 import { Button } from './Button.jsx'
-import { Input, Select, Textarea } from './Field.jsx'
+import { Select } from './Field.jsx'
 import { Icon } from './Icons.jsx'
 import { Empty, Spinner } from './Loading.jsx'
 import { Modal } from './Modal.jsx'
+import { SharePdfModal } from './SharePdfModal.jsx'
 import { RadialProgress } from './Charts.jsx'
 import { HeroBackdrop } from './Console.jsx'
 
@@ -102,11 +103,12 @@ export function WeighInDesk({ event, regs, busy, canManage, onRecord, onSetEligi
     )
   }, [rows, query, filter, weightClass])
 
+  const buildPdf = async () => (await import('../utils/weighInPdf.js')).buildWeighInPdf({ event, regs })
+
   const exportPdf = async () => {
     setExporting(true)
     try {
-      const { buildWeighInPdf } = await import('../utils/weighInPdf.js')
-      const { doc, fileName } = await buildWeighInPdf({ event, regs })
+      const { doc, fileName } = await buildPdf()
       doc.save(fileName)
     } catch (err) {
       toast(`Could not create the PDF: ${err.message}`, 'error')
@@ -312,60 +314,16 @@ export function WeighInDesk({ event, regs, busy, canManage, onRecord, onSetEligi
         </p>
       </Modal>
 
-      <ShareModal open={shareOpen} onClose={() => setShareOpen(false)} event={event} regs={regs} />
+      <SharePdfModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        eventId={event._id}
+        kind="weighin"
+        title="Share weigh-in PDF"
+        placeholder="e.g. Please find the official weigh-in for this event."
+        build={buildPdf}
+      />
     </div>
-  )
-}
-
-function ShareModal({ open, onClose, event, regs }) {
-  const { toast } = useToast()
-  const [email, setEmail] = useState('')
-  const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  const send = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      const { buildWeighInPdf } = await import('../utils/weighInPdf.js')
-      const { doc, fileName } = await buildWeighInPdf({ event, regs })
-      const d = await api('/share-results', {
-        method: 'POST',
-        body: { kind: 'weighin', email, eventId: event._id, fileName, pdfBase64: doc.output('datauristring').split(',')[1] || '', message },
-      })
-      toast(`Weigh-in PDF sent to ${d.to}`)
-      setEmail('')
-      setMessage('')
-      onClose()
-    } catch (err) {
-      setError(String(err?.message || err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Share weigh-in PDF"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={send} disabled={busy || !email.trim()}>{busy ? <Spinner className="h-4 w-4 border-white" /> : 'Send email'}</Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <div>
-          <Input id="weigh-share-email" label="Send to" type="text" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="club@example.com, federation@example.com" />
-          <p className="mt-1.5 text-xs text-slate-500">Separate several addresses with commas. They will not see each other.</p>
-        </div>
-        <Textarea id="weigh-share-message" label="Short message (optional)" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="e.g. Please find the official weigh-in for this event." />
-        {error && <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
-      </div>
-    </Modal>
   )
 }
 
