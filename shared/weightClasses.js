@@ -128,3 +128,35 @@ export function validateWeightClasses(classes) {
   }
   return ''
 }
+
+// The kg limits of a class, given the class or just its label. Labels carry
+// their limits ("Flyweight · 48–51 kg", "Over 92 kg"), including older ones
+// typed by hand ("48-51kg", "+92 kg"). Null when there is nothing to compare.
+export function weightLimitsOf(cls) {
+  if (!cls) return null
+  if (typeof cls === 'object') {
+    const min = toNumber(cls.minKg)
+    const max = toNumber(cls.maxKg)
+    if (min !== null || max !== null) return { min, max }
+  }
+  const text = weightClassLabel(cls).replace(/,/g, '.')
+  const range = text.match(/(\d+(?:\.\d+)?)\s*(?:kgs?)?\s*[-\u2010-\u2015]\s*(\d+(?:\.\d+)?)/i)
+  if (range) return { min: Number(range[1]), max: Number(range[2]) }
+  const over = text.match(/(?:over|above|\+)\s*(\d+(?:\.\d+)?)/i) || text.match(/(\d+(?:\.\d+)?)\s*(?:kgs?)?\s*\+/i)
+  if (over) return { min: Number(over[1]), max: null }
+  const under = text.match(/(?:under|below)\s*(\d+(?:\.\d+)?)/i)
+  if (under) return { min: null, max: Number(under[1]) }
+  return null
+}
+
+// Compares a recorded weight with a class: { ok, diffKg, side }, where side is
+// 'over' or 'under' when outside. Null when the class has no limits.
+export function checkWeight(cls, kg) {
+  const limits = weightLimitsOf(cls)
+  const weight = toNumber(kg)
+  if (!limits || weight === null) return null
+  const gap = (a, b) => Number((a - b).toFixed(2))
+  if (limits.max !== null && weight > limits.max) return { ok: false, side: 'over', diffKg: gap(weight, limits.max) }
+  if (limits.min !== null && weight < limits.min) return { ok: false, side: 'under', diffKg: gap(limits.min, weight) }
+  return { ok: true, side: null, diffKg: 0 }
+}

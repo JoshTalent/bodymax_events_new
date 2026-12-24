@@ -74,7 +74,7 @@ function ageFrom(dob) {
 }
 
 // Truncate text to fit a width (assumes the right font/size is already set).
-function fitText(doc, text, maxWidth) {
+export function fitText(doc, text, maxWidth) {
   const value = String(text || '')
   if (!value) return ''
   if (doc.getTextWidth(value) <= maxWidth) return value
@@ -87,7 +87,7 @@ function fitText(doc, text, maxWidth) {
 
 // Loads the brand logo at its natural aspect (no square crop) on a white
 // backing, so it reads cleanly on the dark cover band.
-async function loadLogo(url) {
+export async function loadLogo(url) {
   if (!url || typeof document === 'undefined') return null
   return new Promise((resolve) => {
     let settled = false
@@ -194,7 +194,7 @@ function drawChip(doc, { text, x, y, bg, fg, border, size = 5.6, height = 4.6, p
   return width
 }
 
-function drawLogoBadge(doc, logo, { x, y, w, h, radius = 2 }) {
+export function drawLogoBadge(doc, logo, { x, y, w, h, radius = 2 }) {
   if (!logo) return
   doc.setFillColor(...WHITE)
   doc.setDrawColor(...WHITE)
@@ -807,7 +807,7 @@ function drawClosing(doc, { x, y, w, bouts, event, date, generatedOn }) {
   return signY + 13 - y
 }
 
-function fmtLongDate(iso) {
+export function fmtLongDate(iso) {
   if (!iso) return null
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return null

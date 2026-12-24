@@ -13,6 +13,7 @@ import { Modal } from '../../components/Modal.jsx'
 import { Input, Select, Textarea } from '../../components/Field.jsx'
 import TagInput from '../../components/TagInput.jsx'
 import WeightClassEditor from '../../components/WeightClassEditor.jsx'
+import { WeighInDesk, WeighInModal } from '../../components/WeighInDesk.jsx'
 import { Icon } from '../../components/Icons.jsx'
 import { RadialProgress } from '../../components/Charts.jsx'
 import { cn } from '../../utils/cn.js'
@@ -51,10 +52,8 @@ const normalizeCategory = (value) =>
 // per-event category, so both places are checked.
 const regWeight = (r) => String(r?.category?.weight || r?.boxerId?.weightCategory || '').trim()
 
-const fmtShort = (iso) => {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
+// Weighed means a weight was taken, whether or not it was inside the class.
+const isWeighed = (r) => Number(r.weighIn?.officialWeightKg) > 0
 
 const daysUntil = (iso) => {
   if (!iso) return null
@@ -139,7 +138,6 @@ export default function EventDetail() {
   const [busy, setBusy] = useState(false)
 
   const [weighReg, setWeighReg] = useState(null)
-  const [weighWeight, setWeighWeight] = useState('')
 
   const [editOpen, setEditOpen] = useState(false)
   const [editForm, setEditForm] = useState({
@@ -280,7 +278,7 @@ export default function EventDetail() {
 
   const pendingCount = regs.filter((r) => ['pending_approval', 'needs_correction'].includes(r.status)).length
   const eligibleCount = regs.filter((r) => ['eligible', 'completed'].includes(r.status)).length
-  const weighedCount = regs.filter((r) => r.weighIn?.status === 'successful').length
+  const weighedCount = regs.filter((r) => isWeighed(r)).length
   const boutCount = workspace?.stats?.boutCount || 0
   const completedBouts = workspace?.stats?.completedBouts || 0
   const countdown = event ? daysUntil(event.eventDate) : null
@@ -359,28 +357,6 @@ export default function EventDetail() {
       toast('Updated successfully')
       setActionReg(null)
       setFeedback('')
-      load()
-    } catch (err) {
-      toast(err.message, 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const recordWeight = async () => {
-    if (!weighWeight) {
-      toast('Enter an official weight', 'error')
-      return
-    }
-    setBusy(true)
-    try {
-      await api(`/weighins/record?registrationId=${weighReg._id}`, {
-        method: 'POST',
-        body: { officialWeightKg: Number(weighWeight) },
-      })
-      toast('Weigh-in recorded')
-      setWeighReg(null)
-      setWeighWeight('')
       load()
     } catch (err) {
       toast(err.message, 'error')
@@ -990,7 +966,7 @@ export default function EventDetail() {
       row.total += 1
       if (r.boxerId?.gender === 'F') row.female += 1
       else row.male += 1
-      if (r.weighIn?.status === 'successful') row.weighed += 1
+      if (isWeighed(r)) row.weighed += 1
     })
     return [...rows.values()]
   })()
@@ -1370,7 +1346,7 @@ export default function EventDetail() {
                 ) : (
                   <ol className="max-h-[316px] space-y-1 overflow-y-auto pr-1">
                     {clubGroups.slice(0, 12).map((g, i) => {
-                      const weighed = g.boxers.filter((r) => r.weighIn?.status === 'successful').length
+                      const weighed = g.boxers.filter((r) => isWeighed(r)).length
                       const max = Math.max(1, clubGroups[0]?.boxers.length || 1)
                       return (
                         <li key={g.key} className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-slate-50">
@@ -1616,7 +1592,7 @@ export default function EventDetail() {
                     </div>
                     <div className="rounded-xl bg-slate-50 px-3 py-2">
                       <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Weighed</p>
-                      <p className="text-lg font-black leading-tight text-slate-900">{g.boxers.filter((r) => r.weighIn?.status === 'successful').length}</p>
+                      <p className="text-lg font-black leading-tight text-slate-900">{g.boxers.filter((r) => isWeighed(r)).length}</p>
                     </div>
                   </div>
 
@@ -1840,7 +1816,7 @@ export default function EventDetail() {
                           <div className="flex items-center justify-end gap-1.5">
                             {r.weighIn?.status !== 'successful' ? (
                               <button
-                                onClick={() => { setWeighReg(r); setWeighWeight(r.boxerId?.registeredWeightKg || '') }}
+                                onClick={() => setWeighReg(r)}
                                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700"
                               >
                                 Weigh in
@@ -1951,86 +1927,14 @@ export default function EventDetail() {
       )}
 
       {activeTab === 'weighins' && (
-        <div className="space-y-4">
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
-              <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-                <div>
-                  <p className="text-sm font-bold text-slate-900">Weigh-in progress</p>
-                  <p className="text-[11px] text-slate-500">{weighedCount} of {regs.length} boxers have a successful official weigh-in</p>
-                </div>
-                <span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-black text-violet-700">{weighPct}%</span>
-              </div>
-              <div className="px-5 pb-5">
-                <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
-                  <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 transition-all duration-700" style={{ width: `${weighPct}%` }} />
-                </div>
-              </div>
-            </Card>
-            <Card className="flex items-center justify-center gap-5 px-5 py-4">
-              <RadialProgress value={weighPct} label="complete" size={120} stroke={10} color="#7c3aed" />
-            </Card>
-          </div>
-
-          <Card className="overflow-hidden">
-            {regs.length === 0 ? (
-              <Empty title="No boxers to weigh in" message="Assign boxers to this event first." />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[820px] text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/60 text-[10px] uppercase tracking-[0.12em] text-slate-400">
-                      <th className="px-5 py-3 font-bold">Boxer</th>
-                      <th className="px-5 py-3 font-bold">Club</th>
-                      <th className="px-5 py-3 font-bold">Official weight</th>
-                      <th className="px-5 py-3 font-bold">Weighed</th>
-                      <th className="px-5 py-3 font-bold">Weigh-in</th>
-                      <th className="px-5 py-3 font-bold">Status</th>
-                      <th className="px-5 py-3 text-right font-bold">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {regs.map((r) => (
-                      <tr key={r._id} className="transition hover:bg-slate-50/70">
-                        <td className="px-5 py-3">
-                          <div className="flex items-center gap-3">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-[10px] font-bold text-white">
-                              {initials(r.boxerId?.fullName)}
-                            </span>
-                            <span className="font-bold text-slate-900">{r.boxerId?.fullName || 'Boxer'}</span>
-                          </div>
-                        </td>
-                        <td className="px-5 py-3 text-xs text-slate-600">{r.boxerId?.clubName || r.clubName || '—'}</td>
-                        <td className="px-5 py-3 font-bold text-slate-900">{r.weighIn?.officialWeightKg ? `${r.weighIn.officialWeightKg} kg` : '—'}</td>
-                        <td className="px-5 py-3 whitespace-nowrap text-xs text-slate-500">
-                          {r.weighIn?.weighedAt ? fmtShort(r.weighIn.weighedAt) : '—'}
-                        </td>
-                        <td className="px-5 py-3"><StatusBadge status={r.weighIn?.status} /></td>
-                        <td className="px-5 py-3"><StatusBadge status={r.status} /></td>
-                        <td className="px-5 py-3">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {r.weighIn?.status !== 'successful' ? (
-                              <Button size="sm" variant="secondary" onClick={() => { setWeighReg(r); setWeighWeight(r.boxerId?.registeredWeightKg || '') }}>
-                                Record weight
-                              </Button>
-                            ) : (
-                              <>
-                                {r.status !== 'eligible' && (
-                                  <Button size="sm" disabled={busy} onClick={() => setEligibility(r, true)}>Mark eligible</Button>
-                                )}
-                                <Button size="sm" variant="danger" disabled={busy} onClick={() => setEligibility(r, false)}>Not eligible</Button>
-                              </>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-        </div>
+        <WeighInDesk
+          event={event}
+          regs={regs}
+          busy={busy}
+          canManage={canManage}
+          onRecord={setWeighReg}
+          onSetEligibility={setEligibility}
+        />
       )}
 
       {activeTab === 'portals' && (
@@ -2303,22 +2207,22 @@ export default function EventDetail() {
         </div>
       </Modal>
 
-      {/* Weigh-in modal */}
-      <Modal
-        open={!!weighReg}
+      <WeighInModal
+        event={event}
+        reg={weighReg}
         onClose={() => setWeighReg(null)}
-        title={`Record weigh-in — ${weighReg?.boxerId?.fullName || ''}`}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setWeighReg(null)}>Cancel</Button>
-            <Button onClick={recordWeight} disabled={busy}>Record weight</Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <Input label="Official weight (kg)" type="number" step="0.1" value={weighWeight} onChange={(e) => setWeighWeight(e.target.value)} required />
-        </div>
-      </Modal>
+        onSaved={(saved) => {
+          setWeighReg(null)
+          // Show the new weight at once, then confirm with the server.
+          mutate((prev) => (prev ? {
+            ...prev,
+            registrations: prev.registrations.map((r) => (r._id === saved._id
+              ? { ...r, category: saved.category, status: saved.status, weighIn: saved.weighIn }
+              : r)),
+          } : prev))
+          load()
+        }}
+      />
 
       {/* Approval action modal */}
       <Modal

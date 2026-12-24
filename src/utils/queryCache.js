@@ -149,26 +149,34 @@ export function useQuery(key, fetcher, { staleTime = 10_000, enabled = true } = 
   const entry = getEntry(key)
   const fetching = inflight.has(fullKey(key))
 
-  const refresh = useCallback(() => fetchQuery(key, () => fetcherRef.current()), [key])
+  const load = useCallback(() => fetchQuery(key, () => fetcherRef.current()), [key])
+
+  // Called after a change: a request already on its way may have been answered
+  // before that change, so wait for it and then ask again.
+  const refresh = useCallback(async () => {
+    const pending = inflight.get(fullKey(key))
+    if (pending) await pending.catch(() => {})
+    return load()
+  }, [key, load])
 
   useEffect(() => {
     if (!enabled) return
     const current = getEntry(key)
     if (!current || Date.now() - current.ts > staleTime) {
-      refresh().catch(() => {})
+      load().catch(() => {})
     }
-  }, [key, enabled, staleTime, refresh])
+  }, [key, enabled, staleTime, load])
 
   // Re-sync when the tab regains focus, so a second device's changes show up.
   useEffect(() => {
     if (!enabled) return
     const onFocus = () => {
       const current = getEntry(key)
-      if (!current || Date.now() - current.ts > staleTime) refresh().catch(() => {})
+      if (!current || Date.now() - current.ts > staleTime) load().catch(() => {})
     }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
-  }, [key, enabled, staleTime, refresh])
+  }, [key, enabled, staleTime, load])
 
   const mutate = useCallback((updater) => setQueryData(key, updater), [key])
 
