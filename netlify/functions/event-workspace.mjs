@@ -1,12 +1,12 @@
-import { connectDB } from './_shared/db.js'
+import mongoose from 'mongoose'
 import Event from './_shared/models/Event.js'
-import Registration from './_shared/models/Registration.js'
 import Bout from './_shared/models/Bout.js'
 import { renumberBouts } from './_shared/renumberBouts.js'
 import Boxer from './_shared/models/Boxer.js'
 import Club from './_shared/models/Club.js'
 import RoleLink from './_shared/models/RoleLink.js'
-import { requireAuth, success, errorResponse } from './_shared/middleware/auth.js'
+import { loadCard, loadEntries, withSlimBoxer } from './_shared/eventCard.js'
+import { authAndLoad, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
 
 // Everything the event console and the draw room need, in ONE request.
@@ -18,20 +18,9 @@ import { normalizeRequest } from './_shared/request.js'
 //   GET /event-workspace?eventId=...&view=detail   event console
 //   GET /event-workspace?eventId=...&view=draws    draw room (all bouts)
 
-// Only the boxer fields the pages actually render. Full profiles carry the
-// professional block (medicals, photos, documents) that the lists never show.
-const BOXER_FIELDS = [
-  'fullName', 'gender', 'nationality', 'country', 'countryCode', 'clubId', 'clubName',
-  'weightCategory', 'ageCategory', 'registeredWeightKg', 'boxingRecord', 'photoUrl',
-  'dateOfBirth', 'numberOfBouts', 'experience', 'boxerType', 'active',
-].join(' ')
-
 const CLUB_FIELDS = 'name contactName contactEmail contactPhone address logoUrl active'
 
-const populateCorner = (path) => ({ path, populate: { path: 'boxerId' } })
-
-async function loadEvent(id) {
-  const ev = await Event.findById(id)
+async function repairEvent(ev) {
   if (!ev) return null
   // Same legacy fix-ups the events endpoint applies, so opening an event from
   // here behaves identically.
@@ -71,54 +60,39 @@ export default async (event) => {
       return errorResponse({ message: 'A valid eventId is required', status: 400 })
     }
 
-    await connectDB()
-    const user = await requireAuth(event)
-    const isPromoter = user.role === 'promoter'
-
-    const registrationsQuery = Registration.find({ eventId })
-      .populate({ path: 'boxerId', select: BOXER_FIELDS })
-      .sort({ createdAt: -1 })
-      .lean()
-
     if (view === 'draws') {
-      if (!isPromoter) return errorResponse({ message: 'You do not have permission to perform this action', status: 403 })
-
-      const [ev, registrations, rawBouts] = await Promise.all([
-        loadEvent(eventId),
-        registrationsQuery,
-        Bout.find({ eventId })
-          .sort({ sortOrder: 1, round: 1, bracketPosition: 1 })
-          .populate(populateCorner('boxerAId'))
-          .populate(populateCorner('boxerBId'))
-          .populate(populateCorner('winnerId'))
-          .lean(),
-      ])
+      const [user, [doc, { entries, bouts }]] = await authAndLoad(event, () =>
+        Promise.all([
+          Event.findById(eventId),
+          loadCard(eventId, { sort: { sortOrder: 1, round: 1, bracketPosition: 1 } }),
+        ])
+      )
+      if (user.role !== 'promoter') return errorResponse({ message: 'You do not have permission to perform this action', status: 403 })
+      const ev = await repairEvent(doc)
       if (!ev) return errorResponse({ message: 'Event not found', status: 404 })
-
-      // Bouts whose boxers were both deleted are dead rows: hide them now and
-      // clean them up without making the response wait for the delete.
-      const bouts = rawBouts.filter((b) => b.boxerAId || b.boxerBId)
-      if (bouts.length !== rawBouts.length) {
-        Bout.deleteMany({ eventId, boxerAId: null, boxerBId: null }).catch(() => {})
-      }
 
       // Cards made or trimmed before renumbering existed can start at e.g. 18
       // or skip numbers; fix them so the page and PDF always count from 1.
       const card = await renumberBouts(eventId, bouts)
 
-      return success({ event: ev, registrations, bouts: card })
+      return success({ event: ev, registrations: entries.map(withSlimBoxer), bouts: card })
     }
+
+    const [user, [doc, entries, boutCount, completedBouts, links, directory]] = await authAndLoad(event, () =>
+      Promise.all([
+        Event.findById(eventId),
+        loadEntries({ eventId: new mongoose.Types.ObjectId(eventId) }),
+        Bout.countDocuments({ eventId, $or: [{ boxerAId: { $ne: null } }, { boxerBId: { $ne: null } }] }),
+        Bout.countDocuments({ eventId, status: { $in: ['completed', 'walkover'] } }),
+        RoleLink.find({ eventId }).lean(),
+        loadDirectory(),
+      ])
+    )
+    const isPromoter = user.role === 'promoter'
+    const ev = await repairEvent(doc)
 
     const ownsEvent = (ev) => !ev.createdBy || String(ev.createdBy) === String(user._id)
 
-    const [ev, registrations, boutCount, completedBouts, links, directory] = await Promise.all([
-      loadEvent(eventId),
-      registrationsQuery,
-      Bout.countDocuments({ eventId, $or: [{ boxerAId: { $ne: null } }, { boxerBId: { $ne: null } }] }),
-      Bout.countDocuments({ eventId, status: { $in: ['completed', 'walkover'] } }),
-      isPromoter ? RoleLink.find({ eventId }).lean() : Promise.resolve([]),
-      isPromoter ? loadDirectory() : Promise.resolve([]),
-    ])
     if (!ev) return errorResponse({ message: 'Event not found', status: 404 })
 
     // Assigned clubs come straight from the directory we already loaded, so no
@@ -131,11 +105,11 @@ export default async (event) => {
 
     return success({
       event: ev,
-      registrations,
+      registrations: entries.map(withSlimBoxer),
       stats: { boutCount, completedBouts },
       portals: isPromoter && ownsEvent(ev) ? links : [],
       assignedClubs,
-      directory,
+      directory: isPromoter ? directory : [],
     })
   } catch (err) {
     return errorResponse(err)

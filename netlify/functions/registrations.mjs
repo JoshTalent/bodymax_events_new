@@ -1,18 +1,17 @@
-﻿import { connectDB } from './_shared/db.js'
+﻿import mongoose from 'mongoose'
+import { connectDB } from './_shared/db.js'
 import Boxer from './_shared/models/Boxer.js'
 import Registration from './_shared/models/Registration.js'
 import Event from './_shared/models/Event.js'
 import Club from './_shared/models/Club.js'
 import Bout from './_shared/models/Bout.js'
-import { requireAuth, success, errorResponse } from './_shared/middleware/auth.js'
+import { loadEntries } from './_shared/eventCard.js'
+import { requireAuth, authAndLoad, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
 
 export default async (event) => {
   event = await normalizeRequest(event)
   try {
-    await connectDB()
-    const user = await requireAuth(event)
-
     const params = event.queryStringParameters || {}
     const { eventId, clubId, status, id } = params
     const method = event.httpMethod
@@ -21,6 +20,8 @@ export default async (event) => {
 
     if (method === 'GET') {
       if (id) {
+        await connectDB()
+        await requireAuth(event)
         const reg = await Registration.findById(id)
           .populate('boxerId')
           .lean()
@@ -29,16 +30,19 @@ export default async (event) => {
       }
 
       let query = {}
-      if (eventId) query.eventId = eventId
+      if (eventId) query.eventId = new mongoose.Types.ObjectId(eventId)
       if (status) query.status = status
 
-      const regs = await Registration.find(query)
-        .populate('boxerId')
-        .populate('eventId', 'name eventDate')
-        .sort({ createdAt: -1 })
-        .lean()
+      const [, [entries, events]] = await authAndLoad(event, () =>
+        Promise.all([loadEntries(query), Event.find().select('name eventDate').lean()])
+      )
+      const byId = new Map(events.map((e) => [String(e._id), e]))
+      const regs = entries.map((r) => ({ ...r, eventId: byId.get(String(r.eventId)) || null }))
       return success({ registrations: regs })
     }
+
+    await connectDB()
+    const user = await requireAuth(event)
 
     if (method === 'POST') {
       if (user.role !== 'club' && user.role !== 'promoter') {

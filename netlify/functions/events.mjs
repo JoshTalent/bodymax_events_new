@@ -1,8 +1,10 @@
 ﻿import { connectDB } from './_shared/db.js'
 import Event from './_shared/models/Event.js'
 import Registration from './_shared/models/Registration.js'
-import { requireAuth, requireRole, success, errorResponse } from './_shared/middleware/auth.js'
+import { authAndLoad, requireRole, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
+
+const APPROVED = ['approved', 'payment_pending', 'payment_confirmed', 'awaiting_weighin', 'weighed', 'eligible', 'eliminated', 'completed']
 
 export default async (event) => {
   event = await normalizeRequest(event)
@@ -23,10 +25,8 @@ export default async (event) => {
       return success({ message: 'Event deleted' })
     }
 
-    const user = await requireAuth(event)
-
     if (id) {
-      const ev = await Event.findById(id)
+      const [, ev] = await authAndLoad(event, () => Event.findById(id))
       if (!ev) {
         return errorResponse({ message: 'Event not found', status: 404 })
       }
@@ -56,17 +56,20 @@ export default async (event) => {
       query.eventType = eventType
     }
 
-    if (user.role === 'club') {
-      query = { ...query }
-    }
-
-    const events = await Event.find(query)
-      .sort({ eventDate: -1 })
-      .lean()
-
+    // Count every event's entries in one query instead of two per event.
+    const [, [events, counts]] = await authAndLoad(event, () =>
+      Promise.all([
+        Event.find(query).sort({ eventDate: -1 }).lean(),
+        Registration.aggregate([
+          { $group: { _id: '$eventId', total: { $sum: 1 }, approved: { $sum: { $cond: [{ $in: ['$status', APPROVED] }, 1, 0] } } } },
+        ]),
+      ])
+    )
+    const byEvent = new Map(counts.map((c) => [String(c._id), c]))
     for (const ev of events) {
-      ev.registrationCount = await Registration.countDocuments({ eventId: ev._id })
-      ev.approvedCount = await Registration.countDocuments({ eventId: ev._id, status: { $in: ['approved', 'payment_pending', 'payment_confirmed', 'awaiting_weighin', 'weighed', 'eligible', 'eliminated', 'completed'] } })
+      const c = byEvent.get(String(ev._id))
+      ev.registrationCount = c?.total || 0
+      ev.approvedCount = c?.approved || 0
     }
 
     return success({ events })

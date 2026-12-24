@@ -1,6 +1,6 @@
 import { connectDB } from './_shared/db.js'
 import Event from './_shared/models/Event.js'
-import Bout from './_shared/models/Bout.js'
+import { loadCard, publicBout } from './_shared/eventCard.js'
 import { success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
 
@@ -23,16 +23,9 @@ export default async (event) => {
     const ev = await Event.findOne({ registrationToken: token })
     if (!ev) return errorResponse({ message: 'Invalid or expired link', status: 404 })
 
-    await Bout.deleteMany({ eventId: ev._id, boxerAId: null, boxerBId: null })
+    const { bouts } = await loadCard(ev._id)
 
-    const bouts = await Bout.find({ eventId: ev._id })
-      .sort({ sortOrder: 1, boutNumber: 1 })
-      .populate({ path: 'boxerAId', populate: { path: 'boxerId' } })
-      .populate({ path: 'boxerBId', populate: { path: 'boxerId' } })
-      .populate({ path: 'winnerId', populate: { path: 'boxerId' } })
-      .lean()
-
-    return success({ event: ev, bouts })
+    return success({ event: ev, bouts: bouts.map(publicBout) })
   } catch (err) {
     return errorResponse(err)
   }

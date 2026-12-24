@@ -1,9 +1,6 @@
 import { connectDB } from './_shared/db.js'
 import Event from './_shared/models/Event.js'
-import Club from './_shared/models/Club.js'
-import Boxer from './_shared/models/Boxer.js'
-import Registration from './_shared/models/Registration.js'
-import Bout from './_shared/models/Bout.js'
+import { loadCard, publicBout } from './_shared/eventCard.js'
 import RoleLink from './_shared/models/RoleLink.js'
 import { success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
@@ -25,17 +22,14 @@ export default async (event) => {
       return errorResponse({ message: 'This link is invalid or has been revoked', status: 404 })
     }
 
-    await RoleLink.updateOne({ _id: link._id }, { lastUsedAt: new Date() })
+    RoleLink.updateOne({ _id: link._id }, { lastUsedAt: new Date() }).catch(() => {})
 
-    const evt = await Event.findById(link.eventId).lean()
+    const [evt, { entries, bouts }] = await Promise.all([
+      Event.findById(link.eventId).lean(),
+      loadCard(link.eventId, { query: { status: { $nin: ['cancelled'] } } }),
+    ])
     if (!evt) return errorResponse({ message: 'Event not found', status: 404 })
-
-    const schedule = await Bout.find({ eventId: link.eventId, status: { $nin: ['cancelled'] } })
-      .sort({ sortOrder: 1, boutNumber: 1 })
-      .populate({ path: 'boxerAId', populate: { path: 'boxerId' } })
-      .populate({ path: 'boxerBId', populate: { path: 'boxerId' } })
-      .populate({ path: 'winnerId', populate: { path: 'boxerId' } })
-      .lean()
+    const schedule = bouts.map(publicBout)
 
     const payload = {
       role: link.role,
@@ -56,13 +50,8 @@ export default async (event) => {
 
     // Commentators get the full fighter card so they can present each boxer
     if (link.role === 'commentator') {
-      const regs = await Registration.find({
-        eventId: link.eventId,
-        status: { $nin: ['registered', 'pending_approval', 'needs_correction', 'not_eligible', 'withdrawn'] },
-      })
-        .populate('boxerId')
-        .sort({ createdAt: 1 })
-        .lean()
+      const hidden = ['registered', 'pending_approval', 'needs_correction', 'not_eligible', 'withdrawn']
+      const regs = entries.filter((r) => !hidden.includes(r.status)).reverse() // oldest first
 
       payload.boxers = regs.map((r) => ({
         _id: r._id,

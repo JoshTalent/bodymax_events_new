@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { api } from '../../utils/api.js'
+import { getQueryData, refetchQuery } from '../../utils/queryCache.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useToast } from '../../context/ToastContext.jsx'
 import { Button } from '../../components/Button.jsx'
@@ -236,7 +237,7 @@ const csvEscape = (v) => {
 export default function Registrations() {
   const { user } = useAuth()
   const { toast } = useToast()
-  const [regs, setRegs] = useState(null)
+  const [regs, setRegs] = useState(() => getQueryData('registrations') ?? null)
   const [eventFilter, setEventFilter] = useState('all')
   const [weightFilter, setWeightFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -255,8 +256,8 @@ export default function Registrations() {
 
   const load = () => {
     setBusyLoad(true)
-    api('/registrations')
-      .then((d) => setRegs(d.registrations))
+    refetchQuery('registrations', () => api('/registrations').then((d) => d.registrations))
+      .then(setRegs)
       .catch(() => {})
       .finally(() => setBusyLoad(false))
   }

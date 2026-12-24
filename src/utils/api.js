@@ -1,4 +1,6 @@
-const BASE_URL = '/.netlify/functions'
+// Everything goes through one server function, so one request wakes the server
+// for the whole app instead of each endpoint starting up by itself.
+const API_URL = '/.netlify/functions/api'
 
 // Netlify classic functions expose each file as a flat dash-named endpoint.
 // Map the human-friendly paths to the flat function names.
@@ -29,13 +31,11 @@ const PATH_MAP = {
   '/event-workspace': '/event-workspace',
 }
 
-function normalizePath(path) {
+function endpointUrl(path) {
   // Extract the base path (before ?) to look up the map
   const [base, query] = path.split('?')
-  if (PATH_MAP[base]) {
-    return PATH_MAP[base] + (query ? `?${query}` : '')
-  }
-  return path
+  const name = (PATH_MAP[base] || base).replace(/^\//, '')
+  return `${API_URL}?fn=${name}${query ? `&${query}` : ''}`
 }
 
 function getToken() {
@@ -52,7 +52,7 @@ export async function api(path, options = {}) {
     headers['Authorization'] = `Bearer ${token}`
   }
 
-  const res = await fetch(`${BASE_URL}${normalizePath(path)}`, {
+  const res = await fetch(endpointUrl(path), {
     ...options,
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,

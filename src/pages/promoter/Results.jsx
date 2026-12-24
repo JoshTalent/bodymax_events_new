@@ -1,6 +1,7 @@
 import { useParams, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { api } from '../../utils/api.js'
+import { getQueryData, refetchQuery } from '../../utils/queryCache.js'
 import { useToast } from '../../context/ToastContext.jsx'
 import { Button } from '../../components/Button.jsx'
 import { Card } from '../../components/Card.jsx'
@@ -58,8 +59,10 @@ export default function Results() {
   const navigate = useNavigate()
   const { toast } = useToast()
 
-  const [event, setEvent] = useState(null)
-  const [bouts, setBouts] = useState(null)
+  const eventKey = `event:${id}`
+  const boutsKey = `results:${id}`
+  const [event, setEvent] = useState(() => getQueryData(eventKey) ?? null)
+  const [bouts, setBouts] = useState(() => getQueryData(boutsKey) ?? null)
   const [recordBout, setRecordBout] = useState(null)
   const [form, setForm] = useState({
     winnerId: '',
@@ -84,8 +87,8 @@ export default function Results() {
   const [shareError, setShareError] = useState('')
 
   const load = () => {
-    api(`/events?id=${id}`).then((d) => setEvent(d.event)).catch(() => {})
-    api(`/bouts?eventId=${id}`).then((d) => setBouts(d.bouts)).catch(() => setBouts([]))
+    refetchQuery(eventKey, () => api(`/events?id=${id}`).then((d) => d.event)).then(setEvent).catch(() => {})
+    refetchQuery(boutsKey, () => api(`/bouts?eventId=${id}`).then((d) => d.bouts)).then(setBouts).catch(() => setBouts((prev) => prev || []))
   }
   useEffect(load, [id])
 

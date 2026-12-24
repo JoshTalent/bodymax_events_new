@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../utils/api.js'
+import { useQuery } from '../../utils/queryCache.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { Loading, Empty } from '../../components/Loading.jsx'
 import { StatusBadge } from '../../components/Badge.jsx'
@@ -108,11 +109,7 @@ function GenderBar({ label, value, total, color }) {
 
 export default function PromoterDashboard() {
   const { user } = useAuth()
-  const [data, setData] = useState(null)
-
-  useEffect(() => {
-    api('/dashboard').then((d) => setData(d.dashboard)).catch(() => {})
-  }, [])
+  const { data } = useQuery('dashboard', () => api('/dashboard').then((d) => d.dashboard), { staleTime: 0 })
 
   const a = data?.analytics || {}
   const trend = useMemo(() => (a.registrationTrend || []).map((m) => m.count), [a.registrationTrend])

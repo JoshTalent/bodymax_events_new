@@ -3,15 +3,13 @@ import Bout from './_shared/models/Bout.js'
 import Registration from './_shared/models/Registration.js'
 import Boxer from './_shared/models/Boxer.js'
 import Club from './_shared/models/Club.js'
-import { requireAuth, requireRole, success, errorResponse } from './_shared/middleware/auth.js'
+import { loadCard } from './_shared/eventCard.js'
+import { requireAuth, authAndLoad, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
 
 export default async (event) => {
   event = await normalizeRequest(event)
   try {
-    await connectDB()
-    const user = await requireAuth(event)
-
     const params = event.queryStringParameters || {}
     const { id } = params
 
@@ -21,17 +19,14 @@ export default async (event) => {
       // List bouts for an event (optionally filtered)
       const { eventId, weight = '', round } = params
       if (!eventId) return errorResponse({ message: 'eventId required', status: 400 })
-      await Bout.deleteMany({ eventId, boxerAId: null, boxerBId: null })
-      const query = { eventId, 'category.weight': weight }
+      const query = { 'category.weight': weight }
       if (round) query.round = Number(round)
-      const bouts = await Bout.find(query)
-        .sort({ sortOrder: 1, boutNumber: 1 })
-        .populate({ path: 'boxerAId', populate: { path: 'boxerId' } })
-        .populate({ path: 'boxerBId', populate: { path: 'boxerId' } })
-        .populate({ path: 'winnerId', populate: { path: 'boxerId' } })
-        .lean()
+      const [, { bouts }] = await authAndLoad(event, () => loadCard(eventId, { query }))
       return success({ bouts })
     }
+
+    await connectDB()
+    const user = await requireAuth(event)
 
     if (event.httpMethod === 'POST') {
       if (user.role !== 'promoter') {

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../utils/api.js'
+import { useQuery } from '../../utils/queryCache.js'
 import { Loading, Empty } from '../../components/Loading.jsx'
 import { StatusBadge } from '../../components/Badge.jsx'
 import { PageHeader } from '../../components/PageHeader.jsx'
@@ -33,13 +34,9 @@ const FILTERS = [
 ]
 
 export default function EventList() {
-  const [events, setEvents] = useState(null)
+  const { data: events } = useQuery('events', () => api('/events').then((d) => d.events), { staleTime: 0 })
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
-
-  useEffect(() => {
-    api('/events').then((d) => setEvents(d.events)).catch(() => {})
-  }, [])
 
   const stats = useMemo(() => {
     const list = events || []

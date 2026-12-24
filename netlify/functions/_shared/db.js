@@ -23,6 +23,11 @@ export async function connectDB() {
     cached.promise = mongoose
       .connect(uri, { serverSelectionTimeoutMS: 5000 })
       .then((m) => m)
+      .catch((err) => {
+        // Let the next request try again instead of reusing the failure.
+        cached.promise = null
+        throw err
+      })
   }
 
   cached.conn = await cached.promise

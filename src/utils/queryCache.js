@@ -111,6 +111,20 @@ export function fetchQuery(key, fetcher) {
   return promise
 }
 
+// Always asks the server (never joins a request already in flight, which could
+// predate a change just made) and ignores answers that arrive out of order.
+const latest = new Map() // key -> sequence number of the newest request
+
+export async function refetchQuery(key, fetcher) {
+  const fk = fullKey(key)
+  const seq = (latest.get(fk) || 0) + 1
+  latest.set(fk, seq)
+  const data = await fetcher()
+  if (latest.get(fk) !== seq || fk !== fullKey(key)) return getEntry(key)?.data
+  setEntry(key, { data, ts: Date.now(), error: null })
+  return data
+}
+
 // Warm the cache ahead of navigation (e.g. on hover). Skips fresh entries.
 export function prefetchQuery(key, fetcher, staleTime = 20_000) {
   const entry = getEntry(key)

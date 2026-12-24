@@ -2,6 +2,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { api } from '../utils/api.js'
+import { prefetchQuery, setQueryData, useQuery } from '../utils/queryCache.js'
 import { cn } from '../utils/cn.js'
 import { Icon } from '../components/Icons.jsx'
 import { Logo } from '../components/Logo.jsx'
@@ -86,11 +87,15 @@ function BrandMark({ compact = false }) {
   )
 }
 
+const BADGE_KEY = 'new-registrations'
+const BADGE_STALE = 60_000
+const fetchBadge = () => api('/dashboard?view=badge').then((d) => d.dashboard?.newRegistrationCount ?? 0)
+
 export default function DashboardLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [registrationCount, setRegistrationCount] = useState(null)
+  const { data: registrationCount = null } = useQuery(BADGE_KEY, fetchBadge, { staleTime: BADGE_STALE })
   const [navOpen, setNavOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -103,13 +108,11 @@ export default function DashboardLayout() {
   const canManageUsers = user?.canManageUsers !== false
 
   useEffect(() => {
-    api('/dashboard')
-      .then((d) => setRegistrationCount(d.dashboard?.newRegistrationCount ?? 0))
-      .catch(() => {})
+    prefetchQuery(BADGE_KEY, fetchBadge, BADGE_STALE)
   }, [location.pathname])
 
   useEffect(() => {
-    const onSeen = () => setRegistrationCount(0)
+    const onSeen = () => setQueryData(BADGE_KEY, 0)
     window.addEventListener('registrations-seen', onSeen)
     return () => window.removeEventListener('registrations-seen', onSeen)
   }, [])

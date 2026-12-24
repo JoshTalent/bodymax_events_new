@@ -45,6 +45,26 @@ export async function requireAuth(event) {
   }
 }
 
+// Runs the user lookup and a page's read queries side by side, so signing in
+// does not add a database trip in front of every request. The token's signature
+// is checked before anything is queried, and nothing is returned unless the
+// account check passes. Use for reads only: `load` starts before that check.
+export async function authAndLoad(event, load) {
+  event = await normalizeRequest(event)
+  const header = event.headers.authorization || event.headers.Authorization || ''
+  let claims = null
+  try {
+    claims = jwt.verify(header.split(' ')[1], JWT_SECRET)
+  } catch {
+    await requireAuth(event) // throws the usual 401
+  }
+  await connectDB()
+  const pending = Promise.resolve(load(claims))
+  pending.catch(() => {}) // reported below, once the account check has passed
+  const user = await requireAuth(event)
+  return [user, await pending]
+}
+
 export function requireRole(...roles) {
   return async (event) => {
     const user = await requireAuth(event)

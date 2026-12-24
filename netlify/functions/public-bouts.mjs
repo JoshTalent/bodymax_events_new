@@ -1,6 +1,5 @@
 import { connectDB } from './_shared/db.js'
-import Bout from './_shared/models/Bout.js'
-import Boxer from './_shared/models/Boxer.js'
+import { loadCard } from './_shared/eventCard.js'
 import { success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
 
@@ -12,12 +11,7 @@ export default async (event) => {
     const { eventId } = params
     if (!eventId) return errorResponse({ message: 'eventId required', status: 400 })
 
-    const bouts = await Bout.find({ eventId })
-      .sort({ boutNumber: 1, billingOrder: 1 })
-      .populate({ path: 'boxerAId', populate: { path: 'boxerId' } })
-      .populate({ path: 'boxerBId', populate: { path: 'boxerId' } })
-      .populate({ path: 'winnerId', populate: { path: 'boxerId' } })
-      .lean()
+    const { bouts } = await loadCard(eventId, { sort: { boutNumber: 1, billingOrder: 1 } })
 
     const publicBouts = bouts.map((b) => ({
       _id: b._id,

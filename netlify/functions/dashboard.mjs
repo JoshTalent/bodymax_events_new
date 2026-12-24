@@ -3,8 +3,17 @@ import Event from './_shared/models/Event.js'
 import Club from './_shared/models/Club.js'
 import Boxer from './_shared/models/Boxer.js'
 import Registration from './_shared/models/Registration.js'
-import { requireAuth, success, errorResponse } from './_shared/middleware/auth.js'
+import { requireAuth, authAndLoad, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
+
+// Only what the dashboard shows: names and counts, not whole profiles.
+const loadOverview = () =>
+  Promise.all([
+    Event.find().lean(),
+    Club.countDocuments(),
+    Boxer.find().select('fullName').lean(),
+    Registration.find().select('eventId boxerId clubName category status createdAt payment weighIn.status').lean(),
+  ])
 
 const MONTH_LABEL = (d) => d.toLocaleDateString('en-GB', { month: 'short' })
 const monthKey = (d) => `${d.getFullYear()}-${d.getMonth()}`
@@ -12,8 +21,18 @@ const monthKey = (d) => `${d.getFullYear()}-${d.getMonth()}`
 export default async (event) => {
   event = await normalizeRequest(event)
   try {
-    const user = await requireAuth(event)
-    await connectDB()
+    // The "new entries" badge in the menu needs one number, not the analytics.
+    if (event.queryStringParameters?.view === 'badge') {
+      const viewer = await requireAuth(event)
+      if (viewer.role === 'club') return success({ dashboard: { newRegistrationCount: 0 } })
+      await connectDB()
+      const since = viewer.lastSeenRegistrationsAt ? new Date(viewer.lastSeenRegistrationsAt) : new Date(0)
+      return success({
+        dashboard: { newRegistrationCount: await Registration.countDocuments({ createdAt: { $gt: since } }) },
+      })
+    }
+
+    const [user, overview] = await authAndLoad(event, (claims) => (claims.role === 'club' ? null : loadOverview()))
 
     if (user.role === 'club') {
       const now = new Date()
@@ -45,22 +64,18 @@ export default async (event) => {
       })
     }
 
-    const [eventsRaw, clubs, boxers, regs] = await Promise.all([
-      Event.find().lean(),
-      Club.find().lean(),
-      Boxer.find().lean(),
-      Registration.find().lean(),
-    ])
+    const [eventsRaw, clubCount, boxers, regs] = overview || (await loadOverview())
 
     const now = new Date()
     const events = [...eventsRaw]
     const openEvents = events.filter((e) => e.registrationOpen)
     const activeEvents = events.filter((e) => ['open', 'in_progress'].includes(e.status))
 
-    const eventRegCounts = await Registration.aggregate([
-      { $group: { _id: '$eventId', count: { $sum: 1 } } },
-    ])
-    const countMap = new Map(eventRegCounts.map((g) => [String(g._id), g.count]))
+    const countMap = new Map()
+    for (const r of regs) {
+      const key = String(r.eventId)
+      countMap.set(key, (countMap.get(key) || 0) + 1)
+    }
 
     const topEvents = [...events]
       .sort((a, b) => new Date(b.eventDate || 0) - new Date(a.eventDate || 0))
@@ -175,7 +190,7 @@ export default async (event) => {
         openEvents: openEvents.length,
         activeEvents: activeEvents.length,
         upcomingEvents: upcoming.length,
-        clubCount: clubs.length,
+        clubCount,
         boxerCount: boxers.length,
         registrationCount: regs.length,
         newRegistrationCount: regs.filter((r) => new Date(r.createdAt) > seenAt).length,
@@ -202,7 +217,7 @@ export default async (event) => {
           eligibleRate: regs.length ? Math.round((eligibleCount / regs.length) * 100) : 0,
           avgRegistrationsPerEvent: events.length ? Math.round((regs.length / events.length) * 10) / 10 : 0,
           eventStatusCounts,
-          clubCount: clubs.length,
+          clubCount,
           boxerCount: boxers.length,
         },
       },
