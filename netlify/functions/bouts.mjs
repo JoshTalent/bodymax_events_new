@@ -40,7 +40,7 @@ export default async (event) => {
       const { order } = body
       if (!Array.isArray(order)) return errorResponse({ message: 'order array required', status: 400 })
 
-      const all = await Bout.find({ eventId }).sort({ sortOrder: 1, boutNumber: 1 })
+      const all = await Bout.find({ eventId }).select('_id').sort({ sortOrder: 1, boutNumber: 1 }).lean()
 
       const idSet = new Set(order.map((x) => String(x)))
       if (order.some((id) => !all.some((b) => String(b._id) === String(id)))) {
@@ -62,13 +62,8 @@ export default async (event) => {
 
       if (ops.length) await Bout.bulkWrite(ops)
 
-      const bouts = await Bout.find({ eventId })
-        .sort({ sortOrder: 1, boutNumber: 1 })
-        .populate({ path: 'boxerAId', populate: { path: 'boxerId' } })
-        .populate({ path: 'boxerBId', populate: { path: 'boxerId' } })
-        .populate({ path: 'winnerId', populate: { path: 'boxerId' } })
-        .lean()
-      return success({ message: 'Draw reordered', bouts })
+      // The draw room already shows the new order, so only the numbers go back.
+      return success({ message: 'Draw reordered', order: finalOrder.map((b) => b._id) })
     }
 
     if (event.httpMethod === 'PATCH' || event.httpMethod === 'PUT') {

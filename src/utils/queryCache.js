@@ -39,7 +39,25 @@ function readStored(fk) {
   }
 }
 
+// Saving to sessionStorage means turning the whole response into text, so
+// quick changes in a row are written once, shortly after the last one.
+const unsaved = new Map()
+let saveTimer = null
+
+function flushStored() {
+  clearTimeout(saveTimer)
+  saveTimer = null
+  for (const [fk, entry] of unsaved) writeNow(fk, entry)
+  unsaved.clear()
+}
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flushStored)
+
 function writeStored(fk, entry) {
+  unsaved.set(fk, entry)
+  if (!saveTimer) saveTimer = setTimeout(flushStored, 400)
+}
+
+function writeNow(fk, entry) {
   try {
     const raw = JSON.stringify({ data: entry.data, ts: entry.ts })
     if (raw.length > MAX_STORED_BYTES) return
@@ -85,17 +103,47 @@ export function getQueryData(key) {
 export function setQueryData(key, updater) {
   const prev = getEntry(key)
   const data = typeof updater === 'function' ? updater(prev?.data) : updater
-  setEntry(key, { data, ts: prev?.ts || Date.now(), error: null })
+  setEntry(key, { data, ts: prev ? prev.ts : Date.now(), error: null })
 }
+
+// While changes are being saved, a reply that was read before them would undo
+// them on screen. Holding a query drops such replies and marks it out of date.
+const holds = new Map() // key -> { count, epoch }
+
+export function holdQuery(key) {
+  const fk = fullKey(key)
+  const hold = holds.get(fk) || { count: 0, epoch: 0 }
+  hold.count += 1
+  hold.epoch += 1
+  holds.set(fk, hold)
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    hold.count -= 1
+    hold.epoch += 1
+  }
+}
+
+export const isOutOfDate = (key) => !getEntry(key)?.ts
 
 export function fetchQuery(key, fetcher) {
   const fk = fullKey(key)
   if (inflight.has(fk)) return inflight.get(fk)
-  const promise = fetcher()
-    .then((data) => {
-      setEntry(key, { data, ts: Date.now(), error: null })
-      return data
-    })
+  const attempt = async () => {
+    const epoch = holds.get(fk)?.epoch || 0
+    const data = await fetcher()
+    const hold = holds.get(fk)
+    const current = getEntry(key)
+    if (hold && hold.count > 0 && current?.data !== undefined) {
+      entries.set(fk, { ...current, ts: 0 })
+      return current.data
+    }
+    if (hold && hold.epoch !== epoch) return attempt()
+    setEntry(key, { data, ts: Date.now(), error: null })
+    return data
+  }
+  const promise = attempt()
     .catch((error) => {
       const prev = getEntry(key)
       entries.set(fk, { data: prev?.data, ts: prev?.ts || 0, error })

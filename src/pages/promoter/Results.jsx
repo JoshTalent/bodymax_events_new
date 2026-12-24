@@ -6,6 +6,7 @@ import { computeBoutTimes } from '../../utils/boutSchedule.js'
 import { useEventWorkspace } from '../../utils/queryCache.js'
 import { clubStandings, resultRows, resultTotals } from '../../utils/results.js'
 import { useToast } from '../../context/ToastContext.jsx'
+import { BoxerAvatar } from '../../components/BoxerAvatar.jsx'
 import { Button } from '../../components/Button.jsx'
 import { RadialProgress } from '../../components/Charts.jsx'
 import { HeroBackdrop } from '../../components/Console.jsx'
@@ -37,21 +38,7 @@ const WAITING = {
   cancelled: { label: 'Cancelled', cls: 'bg-slate-200 text-slate-600' },
 }
 
-const initials = (name = '') =>
-  name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'
-
-function Avatar({ boxer, dim }) {
-  const [broken, setBroken] = useState(false)
-  const box = cn('h-11 w-11 shrink-0 rounded-xl', dim && 'opacity-50 grayscale')
-  if (boxer.photo && !broken) {
-    return <img src={boxer.photo} alt="" loading="lazy" onError={() => setBroken(true)} className={cn(box, 'object-cover object-top')} />
-  }
-  return (
-    <span className={cn(box, 'flex items-center justify-center text-xs font-black text-white', boxer.corner === 'red' ? 'bg-red-600' : 'bg-blue-600')}>
-      {initials(boxer.name)}
-    </span>
-  )
-}
+const Avatar = ({ boxer, dim }) => <BoxerAvatar name={boxer.name} photo={boxer.photo} tone={boxer.corner} dim={dim} />
 
 // One boxer. `result` is 'win', 'loss' or null while the bout is undecided.
 function Corner({ boxer, result }) {
@@ -64,7 +51,7 @@ function Corner({ boxer, result }) {
   return (
     <div className={cn('relative flex min-w-0 items-center gap-3 py-3 pl-5 pr-4', result === 'win' && 'bg-emerald-50')}>
       <span className={cn('absolute inset-y-0 left-0 w-1', boxer.corner === 'red' ? 'bg-red-600' : 'bg-blue-600')} />
-      <Avatar key={boxer.photo} boxer={boxer} dim={lost} />
+      <Avatar boxer={boxer} dim={lost} />
       <div className="min-w-0 flex-1">
         <p className={cn('break-words text-[15px] leading-tight', lost ? 'font-semibold text-slate-500' : 'font-black text-slate-900')}>{boxer.name}</p>
         {boxer.club && <p className="mt-0.5 truncate text-xs text-slate-500">{boxer.club}</p>}

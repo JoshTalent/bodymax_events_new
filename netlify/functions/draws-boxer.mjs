@@ -97,7 +97,8 @@ export default async (event) => {
       })
     }
 
-    return success({ registration })
+    // Sent back with the boxer filled in, so the draw room can use it at once.
+    return success({ registration: { ...registration.toObject(), boxerId: boxer.toObject() } })
   } catch (err) {
     return errorResponse(err)
   }

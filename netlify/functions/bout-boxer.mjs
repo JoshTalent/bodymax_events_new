@@ -54,12 +54,7 @@ export default async (event) => {
       }
       await bout.save()
 
-      const fresh = await Bout.findById(boutId)
-        .populate({ path: 'boxerAId', populate: { path: 'boxerId' } })
-        .populate({ path: 'boxerBId', populate: { path: 'boxerId' } })
-        .populate({ path: 'winnerId', populate: { path: 'boxerId' } })
-        .lean()
-      return success({ bout: fresh })
+      return success({ bout: bout.toObject() })
     }
 
     if (action === 'assign') {
@@ -77,15 +72,17 @@ export default async (event) => {
         return errorResponse({ message: 'This boxer is already on the other side', status: 400 })
       }
 
-      const reg = await Registration.findOne({ _id: registrationId, eventId: bout.eventId })
+      const [reg, alreadyPlaced] = await Promise.all([
+        Registration.exists({ _id: registrationId, eventId: bout.eventId }),
+        // A boxer can only occupy one slot per event (any bout).
+        Bout.exists({
+          eventId: bout.eventId,
+          _id: { $ne: bout._id },
+          $or: [{ boxerAId: registrationId }, { boxerBId: registrationId }],
+        }),
+      ])
       if (!reg) return errorResponse({ message: 'Selected boxer is not registered in this event', status: 400 })
 
-      // A boxer can only occupy one slot per event (any bout).
-      const alreadyPlaced = await Bout.exists({
-        eventId: bout.eventId,
-        _id: { $ne: bout._id },
-        $or: [{ boxerAId: registrationId }, { boxerBId: registrationId }],
-      })
       if (alreadyPlaced) {
         return errorResponse({ message: 'This boxer is already placed in another bout', status: 400 })
       }
@@ -115,12 +112,7 @@ export default async (event) => {
       }
       await bout.save()
 
-      const fresh = await Bout.findById(boutId)
-        .populate({ path: 'boxerAId', populate: { path: 'boxerId' } })
-        .populate({ path: 'boxerBId', populate: { path: 'boxerId' } })
-        .populate({ path: 'winnerId', populate: { path: 'boxerId' } })
-        .lean()
-      return success({ bout: fresh })
+      return success({ bout: bout.toObject() })
     }
 
     if (action === 'swap') {
@@ -129,12 +121,7 @@ export default async (event) => {
       bout.boxerAId = bout.boxerBId
       bout.boxerBId = tmp
       await bout.save()
-      const fresh = await Bout.findById(boutId)
-        .populate({ path: 'boxerAId', populate: { path: 'boxerId' } })
-        .populate({ path: 'boxerBId', populate: { path: 'boxerId' } })
-        .populate({ path: 'winnerId', populate: { path: 'boxerId' } })
-        .lean()
-      return success({ bout: fresh })
+      return success({ bout: bout.toObject() })
     }
 
     return errorResponse({ message: 'Unknown action', status: 400 })

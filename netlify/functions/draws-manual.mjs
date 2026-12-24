@@ -1,12 +1,10 @@
-import { connectDB } from './_shared/db.js'
+import mongoose from 'mongoose'
 import Event from './_shared/models/Event.js'
-import Club from './_shared/models/Club.js'
-import Boxer from './_shared/models/Boxer.js'
 import Registration from './_shared/models/Registration.js'
 import Bout from './_shared/models/Bout.js'
+import { loadCard } from './_shared/eventCard.js'
 import { requireRole, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
-import { renumberBouts } from './_shared/renumberBouts.js'
 
 const ELIGIBLE = { $in: ['approved', 'eligible', 'payment_confirmed', 'weighed', 'completed'] }
 
@@ -27,193 +25,183 @@ const normalizeTime = (value) => {
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
 }
 
+const str = (id) => (id ? String(id) : '')
+const sameCategory = (bout, g) =>
+  (bout.category?.weight || '') === g.weight &&
+  (bout.category?.age || '') === g.age &&
+  (bout.category?.gender || '') === g.gender
+
+const badRequest = (message) => errorResponse({ message, status: 400 })
+
+// Creates or re-makes the draw for one category, or for several at once:
+//   { weight, age, gender, bouts: [...] }            one category
+//   { groups: [{ weight, age, gender, bouts }] }     several, in one request
+//
+// Everything is read once, worked out in memory and written in one batch.
+// A pairing that names its existing `boutId` and still has the same two boxers
+// keeps that bout, with its result; an empty `bouts` clears a category.
 export default async (event) => {
   event = await normalizeRequest(event)
   try {
     await requireRole('promoter')(event)
 
     if (event.httpMethod === 'OPTIONS') return success({})
-    if (event.httpMethod !== 'POST') {
-      return errorResponse({ message: 'Method not allowed', status: 405 })
-    }
+    if (event.httpMethod !== 'POST') return errorResponse({ message: 'Method not allowed', status: 405 })
 
-    const params = event.queryStringParameters || {}
-    const { eventId } = params
-    if (!eventId) return errorResponse({ message: 'eventId required', status: 400 })
+    const { eventId } = event.queryStringParameters || {}
+    if (!eventId) return badRequest('eventId required')
+    if (!mongoose.isValidObjectId(eventId)) return badRequest('Invalid eventId')
 
     const body = JSON.parse(event.body || '{}')
-    const { weight = '', age = '', gender = '', bouts, clearAllWeights = false } = body
-    if (!Array.isArray(bouts) || bouts.length === 0) {
-      return errorResponse({ message: 'Provide at least one pairing (bouts)', status: 400 })
-    }
+    const groups = (Array.isArray(body.groups) ? body.groups : [body]).map((g) => ({
+      weight: String(g?.weight || ''),
+      age: String(g?.age || ''),
+      gender: String(g?.gender || ''),
+      bouts: Array.isArray(g?.bouts) ? g.bouts : [],
+    }))
 
-    await connectDB()
+    const pairs = groups.flatMap((group) => group.bouts.map((p) => ({ ...p, group, a: str(p.boxerAId), b: str(p.boxerBId) })))
+    if (pairs.length === 0) return badRequest('Provide at least one pairing (bouts)')
+    const used = new Set(pairs.flatMap((p) => [p.a, p.b]).filter(Boolean))
+    if (used.size === 0) return badRequest('Select at least one boxer in the pairings')
+    if (pairs.some((p) => p.a && p.a === p.b)) return badRequest('A boxer cannot be in both corners of a bout')
 
-    const ev = await Event.findById(eventId)
+    const [ev, all, regs] = await Promise.all([
+      Event.findById(eventId).select('eventType').lean(),
+      Bout.find({ eventId }).lean(),
+      Registration.find({ eventId, status: ELIGIBLE }).select('category').lean(),
+    ])
     if (!ev) return errorResponse({ message: 'Event not found', status: 404 })
 
-    const category = { weight, age, gender }
-
-    const usedIds = bouts.flatMap((p) => [p.boxerAId, p.boxerBId]).filter(Boolean)
-    if (usedIds.length === 0) {
-      return errorResponse({ message: 'Select at least one boxer in the pairings', status: 400 })
-    }
-
-    const catFilter = {}
-    if (weight) catFilter['category.weight'] = weight
-    if (age) catFilter['category.age'] = age
-    if (gender) catFilter['category.gender'] = gender
-
-    const valid = await Registration.find({
-      _id: { $in: usedIds },
-      eventId,
-      status: ELIGIBLE,
-      ...catFilter,
-    }).lean()
-
-    const validSet = new Set(valid.map((r) => String(r._id)))
-
     // Boxers already placed in this event's draw keep their slots when re-saving
-    const existing = await Bout.find({ eventId }).select('boxerAId boxerBId').lean()
-    const existingIds = new Set(
-      existing.flatMap((b) => [b.boxerAId, b.boxerBId]).filter(Boolean).map((x) => String(x))
-    )
-
-    for (const pid of usedIds) {
-      if (!validSet.has(String(pid)) && !existingIds.has(String(pid))) {
-        return errorResponse({ message: 'One of the selected boxers is not eligible for this category', status: 400 })
-      }
+    const regById = new Map(regs.map((r) => [str(r._id), r]))
+    const placed = new Set(all.flatMap((b) => [str(b.boxerAId), str(b.boxerBId)]).filter(Boolean))
+    const allowed = (rid, g) => {
+      if (placed.has(rid)) return true
+      const c = regById.get(rid)?.category
+      return !!regById.get(rid) && (!g.weight || c?.weight === g.weight) && (!g.age || c?.age === g.age) && (!g.gender || c?.gender === g.gender)
+    }
+    if (pairs.some((p) => [p.a, p.b].some((rid) => rid && !allowed(rid, p.group)))) {
+      return badRequest('One of the selected boxers is not eligible for this category')
     }
 
-    const sameCategory = {
-      'category.weight': weight,
-      'category.age': age,
-      'category.gender': gender,
-    }
-    const usedSet = new Set(usedIds.map(String))
+    all.sort((x, y) => (x.sortOrder || 0) - (y.sortOrder || 0) || (x.boutNumber || 0) - (y.boutNumber || 0))
+    const replaced = all.filter((b) => groups.some((g) => sameCategory(b, g)))
+    const replacedIds = new Set(replaced.map((b) => str(b._id)))
+    const others = all.filter((b) => !replacedIds.has(str(b._id)))
 
     // A boxer can only fight once per event. Bouts in other categories (e.g. an
     // older draw made before weights were set) may still hold these boxers, so
-    // they are pulled out of those bouts below. Bouts that already have a real
-    // result are never rewritten.
-    const elsewhere = await Bout.find({
-      eventId,
-      $nor: [sameCategory],
-      $or: [{ boxerAId: { $in: usedIds } }, { boxerBId: { $in: usedIds } }],
-    })
-      .populate({ path: 'boxerAId', select: 'boxerId', populate: { path: 'boxerId', select: 'fullName' } })
-      .populate({ path: 'boxerBId', select: 'boxerId', populate: { path: 'boxerId', select: 'fullName' } })
-
-    const locked = elsewhere.find(
-      (b) => ['completed', 'in_progress'].includes(b.status) && b.boxerAId && b.boxerBId
-    )
+    // they are pulled out of those bouts. Real results are never rewritten.
+    const elsewhere = others.filter((b) => used.has(str(b.boxerAId)) || used.has(str(b.boxerBId)))
+    const locked = elsewhere.find((b) => ['completed', 'in_progress'].includes(b.status) && b.boxerAId && b.boxerBId)
     if (locked) {
-      const reg = usedSet.has(String(locked.boxerAId?._id)) ? locked.boxerAId : locked.boxerBId
-      const name = reg?.boxerId?.fullName || 'A selected boxer'
-      return errorResponse({
-        message: `${name} already fought in bout ${locked.boutNumber}. Remove that result before drawing them again.`,
-        status: 400,
-      })
-    }
-
-    // Remove existing drawn bouts for this event/category (allow re-making the draw)
-    await Bout.deleteMany({ eventId, ...sameCategory })
-
-    for (const bout of elsewhere) {
-      const keepA = bout.boxerAId && !usedSet.has(String(bout.boxerAId._id)) ? bout.boxerAId._id : null
-      const keepB = bout.boxerBId && !usedSet.has(String(bout.boxerBId._id)) ? bout.boxerBId._id : null
-      if (!keepA && !keepB) {
-        await Bout.deleteOne({ _id: bout._id })
-        continue
-      }
-      // The boxer left behind gets a bye, which the promoter can fill later.
-      const lone = keepA || keepB
-      await Bout.updateOne(
-        { _id: bout._id },
-        {
-          $set: {
-            boxerAId: keepA,
-            boxerBId: keepB,
-            status: 'walkover',
-            winnerId: lone,
-            loserId: null,
-            result: { winnerId: lone, method: 'Walkover', round: null, notes: 'Bye in draw', recordedAt: new Date() },
-          },
-        }
+      const regId = used.has(str(locked.boxerAId)) ? locked.boxerAId : locked.boxerBId
+      const reg = await Registration.findById(regId).populate('boxerId', 'fullName').lean()
+      return badRequest(
+        `${reg?.boxerId?.fullName || 'A selected boxer'} already fought in bout ${locked.boutNumber}. Remove that result before drawing them again.`
       )
     }
 
-    // Create a flat list of bouts for the event (single round, no bracket rounds).
-    // New bouts go after any other category's bouts; the whole card is then
-    // renumbered from 1 below.
-    const isProEvent = ev.eventType === 'professional'
-    const remainingBouts = await Bout.find({ eventId }).select('boutNumber bracketPosition sortOrder').lean()
-    const lastSort = remainingBouts.reduce((max, b) => Math.max(max, Number(b.sortOrder) || 0), -1)
-    const lastNumber = remainingBouts.reduce((max, b) => Math.max(max, Number(b.boutNumber) || 0), 0)
-    const lastPosition = remainingBouts.reduce((max, b) => {
-      const n = Number(b.bracketPosition)
-      return Number.isFinite(n) ? Math.max(max, n) : max
-    }, -1)
-    let boutNumber = lastNumber + 1
-    const saved = []
-    for (const p of bouts) {
-      const a = p.boxerAId || null
-      const b = p.boxerBId || null
-      const bout = new Bout({
-        eventId,
-        category,
-        round: 1,
-        roundName: 'Bout',
-        boutNumber: boutNumber++,
-        sortOrder: lastSort + 1 + saved.length,
-        bracketPosition: lastPosition + 1 + saved.length,
-        numberOfRounds: positiveInt(p.numberOfRounds),
-        minutesPerRound: positiveInt(p.minutesPerRound),
-        scheduledTime: isProEvent ? normalizeTime(p.scheduledTime) : '',
-        boxerAId: a,
-        boxerBId: b,
-        status: a && b ? 'scheduled' : 'walkover',
-        boutType: isProEvent
-          ? (saved.length === 0 ? 'main_event' : saved.length === 1 ? 'co_main' : 'undercard')
-          : (p.boutType || ''),
-        billingOrder: isProEvent ? saved.length + 1 : Number(p.billingOrder) || 0,
-        titleFight: isProEvent ? Boolean(p.titleFight) : Boolean(p.titleFight),
-        titleName: isProEvent ? (p.titleName || 'Undisputed Championship') : (p.titleName || ''),
-        sanctioningBody: isProEvent ? (p.sanctioningBody || '') : (p.sanctioningBody || ''),
-        division: isProEvent ? (p.division || p.category?.weight || '') : (p.division || ''),
-        contractWeightKg: isProEvent ? (p.contractWeightKg ?? null) : (p.contractWeightKg ?? null),
-        commissionApproved: isProEvent ? Boolean(p.commissionApproved) : Boolean(p.commissionApproved),
-      })
-      if (!a || !b) {
-        bout.winnerId = a || b || null
-        bout.result = { winnerId: bout.winnerId, method: 'Walkover', recordedAt: new Date() }
+    const now = new Date()
+    const inserts = []
+    const updates = []
+    const removed = new Set()
+
+    for (const b of elsewhere) {
+      const keepA = used.has(str(b.boxerAId)) ? null : b.boxerAId || null
+      const keepB = used.has(str(b.boxerBId)) ? null : b.boxerBId || null
+      const lone = keepA || keepB
+      if (!lone) {
+        removed.add(str(b._id))
+        continue
       }
-      saved.push(await bout.save())
+      // The boxer left behind gets a bye, which the promoter can fill later.
+      updates.push([b._id, {
+        boxerAId: keepA,
+        boxerBId: keepB,
+        status: 'walkover',
+        winnerId: lone,
+        loserId: null,
+        result: { winnerId: lone, method: 'Walkover', round: null, notes: 'Bye in draw', recordedAt: now },
+      }])
     }
 
-    // Renumber the whole card 1, 2, 3… in its running order, so re-making a
-    // draw (including a smart auto draw) always starts again from bout 1.
-    await renumberBouts(eventId)
+    // The new bouts take the place of the ones they replace (or go last).
+    const rest = others.filter((b) => !removed.has(str(b._id)))
+    const firstReplaced = replaced.length ? all.indexOf(replaced[0]) : all.length
+    const insertAt = rest.filter((b) => all.indexOf(b) < firstReplaced).length
 
-    const allBouts = await Bout.find({
-      eventId,
-      'category.weight': weight,
-      'category.age': age,
-      'category.gender': gender,
+    const isPro = ev.eventType === 'professional'
+    const replacedById = new Map(replaced.map((b) => [str(b._id), b]))
+    const drawn = pairs
+      .map((p, i) => ({ ...p, order: Number.isFinite(Number(p.order)) && p.order !== null ? Number(p.order) : i }))
+      .sort((x, y) => x.order - y.order)
+      .map((p, i) => {
+        const fields = {
+          category: { weight: p.group.weight, age: p.group.age, gender: p.group.gender },
+          numberOfRounds: positiveInt(p.numberOfRounds),
+          minutesPerRound: positiveInt(p.minutesPerRound),
+          scheduledTime: isPro ? normalizeTime(p.scheduledTime) : '',
+          boutType: isPro ? (i === 0 ? 'main_event' : i === 1 ? 'co_main' : 'undercard') : p.boutType || '',
+          billingOrder: isPro ? i + 1 : Number(p.billingOrder) || 0,
+          titleFight: Boolean(p.titleFight),
+          titleName: p.titleName || (isPro ? 'Undisputed Championship' : ''),
+          sanctioningBody: p.sanctioningBody || '',
+          division: p.division || '',
+          contractWeightKg: p.contractWeightKg ?? null,
+          commissionApproved: Boolean(p.commissionApproved),
+        }
+        const old = replacedById.get(str(p.boutId))
+        if (old && str(old.boxerAId) === p.a && str(old.boxerBId) === p.b) {
+          replacedById.delete(str(p.boutId)) // kept, and never matched twice
+          updates.push([old._id, fields])
+          return { _id: old._id, kept: old }
+        }
+        const bye = !p.a || !p.b
+        const lone = bye ? p.a || p.b || null : null
+        const doc = new Bout({
+          eventId,
+          ...fields,
+          round: 1,
+          roundName: 'Bout',
+          boxerAId: p.a || null,
+          boxerBId: p.b || null,
+          status: bye ? 'walkover' : 'scheduled',
+          ...(bye ? { winnerId: lone, result: { winnerId: lone, method: 'Walkover', recordedAt: now } } : {}),
+        })
+        inserts.push(doc)
+        return doc
+      })
+
+    // Number the whole card 1, 2, 3… so re-making a draw always starts from 1.
+    const card = [...rest.slice(0, insertAt), ...drawn, ...rest.slice(insertAt)]
+    card.forEach((b, idx) => {
+      if (b instanceof Bout) {
+        b.set({ sortOrder: idx, boutNumber: idx + 1, bracketPosition: idx })
+        return
+      }
+      const current = b.kept || b
+      if (current.sortOrder === idx && current.boutNumber === idx + 1 && current.bracketPosition === idx) return
+      updates.push([b._id, { sortOrder: idx, boutNumber: idx + 1, bracketPosition: idx }])
     })
-      .sort({ boutNumber: 1 })
-      .populate({
-        path: 'boxerAId',
-        populate: { path: 'boxerId' },
-      })
-      .populate({
-        path: 'boxerBId',
-        populate: { path: 'boxerId' },
-      })
-      .populate('winnerId')
-      .lean()
 
-    return success({ message: 'Manual draw created', bouts: allBouts, size: saved.length })
+    // A batch write skips the model's own checks, so run them first.
+    await Promise.all(inserts.map((doc) => doc.validate())).catch((err) => {
+      throw Object.assign(err, { status: 400 })
+    })
+
+    // New bouts are written before old ones are deleted, so a failure part way
+    // can never leave the event without its draw.
+    const deletions = [...replacedById.keys(), ...removed]
+    await Bout.bulkWrite([
+      ...inserts.map((doc) => ({ insertOne: { document: doc.toObject() } })),
+      ...updates.map(([_id, $set]) => ({ updateOne: { filter: { _id }, update: { $set } } })),
+      ...(deletions.length ? [{ deleteMany: { filter: { eventId, _id: { $in: deletions } } } }] : []),
+    ])
+
+    const { bouts } = await loadCard(eventId, { slim: true })
+    return success({ message: 'Draw saved', bouts, size: pairs.length })
   } catch (err) {
     return errorResponse(err)
   }
