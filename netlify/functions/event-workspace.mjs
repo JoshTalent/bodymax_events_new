@@ -81,7 +81,7 @@ export default async (event) => {
     const [user, [doc, entries, boutCount, completedBouts, links, directory]] = await authAndLoad(event, () =>
       Promise.all([
         Event.findById(eventId),
-        loadEntries({ eventId: new mongoose.Types.ObjectId(eventId) }),
+        loadEntries({ eventId: new mongoose.Types.ObjectId(eventId) }, { slim: true }),
         Bout.countDocuments({ eventId, $or: [{ boxerAId: { $ne: null } }, { boxerBId: { $ne: null } }] }),
         Bout.countDocuments({ eventId, status: { $in: ['completed', 'walkover'] } }),
         RoleLink.find({ eventId }).lean(),

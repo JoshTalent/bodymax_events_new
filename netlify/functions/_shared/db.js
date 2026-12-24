@@ -21,7 +21,9 @@ export async function connectDB() {
       throw new Error('MONGODB_URI environment variable is not set')
     }
     cached.promise = mongoose
-      .connect(uri, { serverSelectionTimeoutMS: 5000 })
+      // The database is far from the server, and a large reply needs several
+      // round trips to cross. Compressed, most replies fit in one.
+      .connect(uri, { serverSelectionTimeoutMS: 5000, compressors: ['zlib'] })
       .then((m) => m)
       .catch((err) => {
         // Let the next request try again instead of reusing the failure.

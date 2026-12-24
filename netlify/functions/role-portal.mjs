@@ -26,7 +26,7 @@ export default async (event) => {
 
     const [evt, { entries, bouts }] = await Promise.all([
       Event.findById(link.eventId).lean(),
-      loadCard(link.eventId, { query: { status: { $nin: ['cancelled'] } } }),
+      loadCard(link.eventId, { query: { status: { $nin: ['cancelled'] } }, slim: true }),
     ])
     if (!evt) return errorResponse({ message: 'Event not found', status: 404 })
     const schedule = bouts.map(publicBout)

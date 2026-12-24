@@ -39,12 +39,21 @@ export const publicBout = (b) => ({
   winnerId: publicEntry(b.winnerId),
 })
 
-// Entries with `boxerId` replaced by the full boxer, newest first.
-export async function loadEntries(match = {}) {
+// Entries with `boxerId` replaced by the boxer, newest first. `slim` asks the
+// database for the list fields only, instead of whole profiles.
+export async function loadEntries(match = {}, { slim = false } = {}) {
   const regs = await Registration.aggregate([
     { $match: match },
     { $sort: { createdAt: -1 } },
-    { $lookup: { from: Boxer.collection.name, localField: 'boxerId', foreignField: '_id', as: 'boxerDoc' } },
+    {
+      $lookup: {
+        from: Boxer.collection.name,
+        localField: 'boxerId',
+        foreignField: '_id',
+        as: 'boxerDoc',
+        ...(slim ? { pipeline: [{ $project: Object.fromEntries(BOXER_FIELDS.map((k) => [k, 1])) }] } : {}),
+      },
+    },
   ])
   return regs.map(({ boxerDoc, ...r }) => ({ ...r, boxerId: boxerDoc[0] || null }))
 }
@@ -52,9 +61,9 @@ export async function loadEntries(match = {}) {
 // The event's entries plus its bouts with corners and winner filled in.
 // Bouts with neither corner are dead rows left by deleted boxers: they are
 // dropped here and cleaned up without making the response wait.
-export async function loadCard(eventId, { query = {}, sort = { sortOrder: 1, boutNumber: 1 } } = {}) {
+export async function loadCard(eventId, { query = {}, sort = { sortOrder: 1, boutNumber: 1 }, slim = false } = {}) {
   const [entries, raw] = await Promise.all([
-    loadEntries({ eventId: new mongoose.Types.ObjectId(String(eventId)) }),
+    loadEntries({ eventId: new mongoose.Types.ObjectId(String(eventId)) }, { slim }),
     Bout.find({ ...query, eventId }).sort(sort).lean(),
   ])
   const byId = new Map(entries.map((r) => [String(r._id), r]))
@@ -63,7 +72,7 @@ export async function loadCard(eventId, { query = {}, sort = { sortOrder: 1, bou
   const refs = raw.flatMap((b) => [b.boxerAId, b.boxerBId, b.winnerId]).filter(Boolean)
   const missing = refs.filter((id) => !byId.has(String(id)))
   if (missing.length) {
-    for (const r of await loadEntries({ _id: { $in: missing } })) byId.set(String(r._id), r)
+    for (const r of await loadEntries({ _id: { $in: missing } }, { slim })) byId.set(String(r._id), r)
   }
 
   const entryOf = (id) => (id ? byId.get(String(id)) || null : id)
