@@ -92,7 +92,7 @@ export default function PublicEvents() {
       {/* ===== Event grid ===== */}
       <main className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
         {loading ? (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white shadow-sm" />
             ))}
@@ -108,7 +108,7 @@ export default function PublicEvents() {
             <p className="mt-1 text-sm text-slate-500">Try a different filter, or check back soon.</p>
           </div>
         ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {visible.map((ev) => <PublicEventCard key={ev._id} ev={ev} />)}
           </div>
         )}

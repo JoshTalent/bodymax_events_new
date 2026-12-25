@@ -30,7 +30,7 @@ export function ConsoleSkeleton({ variant = 'detail' }) {
       </div>
       <Shimmer className="h-12 rounded-2xl" />
       {variant === 'draws' ? (
-        <div className="grid gap-4 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           <div className="space-y-3 xl:col-span-2">
             {[0, 1, 2].map((i) => (
               <Shimmer key={i} className="h-44 rounded-2xl" />
@@ -42,10 +42,10 @@ export function ConsoleSkeleton({ variant = 'detail' }) {
           </div>
         </div>
       ) : (
-        <div className="grid gap-4 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           <div className="space-y-4 xl:col-span-2">
             <Shimmer className="h-48 rounded-2xl" />
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Shimmer className="h-56 rounded-2xl" />
               <Shimmer className="h-56 rounded-2xl" />
             </div>
@@ -177,7 +177,7 @@ export function KpiTile({ label, value, sub, pct, tone = 'blue', icon, onClick }
         {icon && <Icon name={icon} className="h-3.5 w-3.5 text-slate-500 transition group-hover:text-slate-300" />}
       </div>
       <p className="mt-1.5 text-2xl font-black leading-none tracking-tight text-white tabular-nums">{value}</p>
-      <p className="mt-1.5 truncate text-[10px] font-medium text-slate-400">{sub}</p>
+      <p className="mt-1.5 text-[10px] leading-snug lg:truncate font-medium text-slate-400">{sub}</p>
       {pct !== undefined && (
         <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-white/10">
           <div
@@ -309,10 +309,21 @@ export function OverflowMenu({ items, dark = true, label = 'More' }) {
 // ---- Sticky tab bar -------------------------------------------------------
 
 export function ConsoleTabs({ tabs, active, onChange, right }) {
+  const strip = useRef(null)
+
+  // On phones the strip is wider than the screen: keep the open tab in view.
+  useEffect(() => {
+    const el = strip.current
+    const tab = el?.querySelector('[aria-selected="true"]')
+    if (!tab) return
+    const offset = tab.getBoundingClientRect().left - el.getBoundingClientRect().left
+    el.scrollTo({ left: el.scrollLeft + offset - (el.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' })
+  }, [active])
+
   return (
     <div className="sticky top-14 z-20 -mx-1 px-1 md:top-[76px]">
       <div className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-white/90 p-1.5 shadow-[0_8px_30px_-18px_rgba(15,23,42,0.35)] backdrop-blur-xl">
-        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist">
+        <div ref={strip} className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist">
           {tabs.map((t) => {
             const on = active === t.id
             return (
@@ -322,7 +333,7 @@ export function ConsoleTabs({ tabs, active, onChange, right }) {
                 aria-selected={on}
                 onClick={() => onChange(t.id)}
                 className={cn(
-                  'relative flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-all',
+                  'relative flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-bold transition-all lg:py-2',
                   on ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100/80 hover:text-slate-900'
                 )}
               >

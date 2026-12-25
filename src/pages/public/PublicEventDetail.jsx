@@ -6,6 +6,12 @@ import { PublicNavbar, PublicFooter } from '../../components/PublicSite.jsx'
 import { EventBadge } from '../../components/PublicEventCard.jsx'
 import { weightClassesOfEvent, weightClassLabel, weightClassLimit } from '../../utils/weightClasses.js'
 
+function FighterName({ boxer }) {
+  const name = boxer?.ringName || boxer?.fullName || 'TBA'
+  if (!boxer?._id) return <span className="text-slate-500">{name}</span>
+  return <Link to={`/boxer/${boxer._id}`} className="break-words text-rose-600 hover:underline">{name}</Link>
+}
+
 function InfoRow({ label, value }) {
   if (!value) return null
   return (
@@ -92,7 +98,7 @@ export default function PublicEventDetail() {
         <div className="absolute -top-28 right-16 h-80 w-80 rounded-full bg-brand-600/30 blur-3xl" />
         <div className="absolute -bottom-32 -left-10 h-80 w-80 rounded-full bg-rose-600/15 blur-3xl" />
         <div className="relative mx-auto max-w-6xl px-4 py-16 sm:px-6">
-          <Link to="/events" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-400 transition hover:text-white">
+          <Link to="/events" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-slate-400 transition hover:text-white">
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
             All events
           </Link>
@@ -184,7 +190,7 @@ export default function PublicEventDetail() {
 
       {/* ===== Body ===== */}
       <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-        <div className="grid gap-6 lg:grid-cols-[1fr_330px]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_330px]">
           {/* Left column */}
           <div className="space-y-6">
             {event.description && (
@@ -212,36 +218,28 @@ export default function PublicEventDetail() {
                     </h2>
                     <div className="mt-4 space-y-3">
                       {(bouts || []).map((b) => (
-                        <div key={b._id} className="flex items-start justify-between gap-4 rounded-xl border border-slate-100 bg-slate-50 p-3">
-                          <div className="flex min-w-0 items-center gap-3">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-[10px] font-black text-white shadow-sm">
-                              {b.billingOrder || b.boutNumber}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
-                                {b.boutType === 'main_event' ? 'Main Event' : b.boutType === 'co_main' ? 'Co-Main' : 'Undercard'}
+                        <div key={b._id} className="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:p-4">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-xs font-black tabular-nums text-white shadow-sm">
+                            {b.billingOrder || b.boutNumber}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-slate-500">
+                              {[
+                                b.boutType === 'main_event' ? 'Main event' : b.boutType === 'co_main' ? 'Co-main' : 'Undercard',
+                                (b.rounds || b.numberOfRounds) && `${b.rounds || b.numberOfRounds} rounds`,
+                                b.sanctioningBody || event.pro?.sanctioningBody,
+                              ].filter(Boolean).join(' · ')}
+                            </p>
+                            <p className="mt-1 flex flex-col text-[15px] font-bold leading-snug sm:flex-row sm:flex-wrap sm:gap-x-2">
+                              <FighterName boxer={b.boxerA} />
+                              <span className="text-xs font-semibold leading-6 text-slate-400">vs</span>
+                              <FighterName boxer={b.boxerB} />
+                            </p>
+                            {b.titleFight && (
+                              <p className="mt-2 inline-block rounded-md bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">
+                                Title: {b.titleName || 'Championship'}
                               </p>
-                              <p className="mt-0.5 text-sm font-semibold text-slate-800 truncate">
-                                <Link to={`/boxer/${b.boxerA?._id}`} className="font-bold text-rose-600 hover:underline">
-                                  {(b.boxerA?.ringName || b.boxerA?.fullName || 'TBA')}
-                                </Link>
-                                vs
-                                <Link to={`/boxer/${b.boxerB?._id}`} className="font-bold text-rose-600 hover:underline">
-                                  {(b.boxerB?.ringName || b.boxerB?.fullName || 'TBA')}
-                                </Link>
-                              </p>
-                              {b.titleFight && (
-                                <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-900/20 px-2 py-0.5 text-[9px] font-bold text-amber-400 ring-1 ring-inset ring-amber-900/30">
-                                  Title — {b.titleName || 'Championship'}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                            {b.rounds && `${b.rounds} rounds`}
-                            {b.numberOfRounds !== undefined && !b.rounds && `${b.numberOfRounds} rounds`}
-                            <span className="text-slate-400">·</span>
-                            {b.sanctioningBody || (event.pro?.sanctioningBody || '')}
+                            )}
                           </div>
                         </div>
                       ))}
@@ -257,9 +255,9 @@ export default function PublicEventDetail() {
                     </svg>
                     Fight Night Info
                   </h2>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {(event.pro?.promotionName || event.pro?.tagline || event.pro?.eventNumber || event.pro?.seriesName) && (
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <InfoRow label="Series" value={event.pro?.seriesName || ''} />
                         <InfoRow label="Event #" value={event.pro?.eventNumber ?? ''} />
                         <InfoRow label="Promotion" value={event.pro?.promotionName || ''} />
@@ -267,7 +265,7 @@ export default function PublicEventDetail() {
                       </div>
                     )}
                     {event.pro?.doorsOpen || event.pro?.firstBell && (
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <InfoRow label="Doors open" value={event.pro?.doorsOpen || ''} />
                         <InfoRow label="First bell" value={event.pro?.firstBell || ''} />
                         <InfoRow label="Weigh-in venue" value={event.pro?.weighInVenue || ''} />
@@ -275,7 +273,7 @@ export default function PublicEventDetail() {
                       </div>
                     )}
                     {(event.pro?.broadcast?.network || event.pro?.ticketing?.url) && (
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <InfoRow label="Broadcast" value={event.pro?.broadcast?.network || ''} />
                         <InfoRow label="Stream / PPV" value={event.pro?.broadcast?.payPerView ? 'Pay-per-view' : 'Streaming'} />
                         <InfoRow label="Tickets" value={event.pro?.ticketing?.url || ''} />
@@ -286,7 +284,7 @@ export default function PublicEventDetail() {
               </>
             ) : (
               <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-                <div className="grid gap-8 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-8 sm:grid-cols-2">
                   {weightClassLabels.length > 0 && (
                     <div>
                       <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-slate-500">

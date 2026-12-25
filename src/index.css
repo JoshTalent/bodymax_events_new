@@ -128,3 +128,108 @@ body {
     animation: none;
   }
 }
+
+/* ---- Phones and tablets ------------------------------------------------- */
+
+/* Wide tables turn into one card per row when they do not fit their space.
+   Cells carry their column name in data-label; the first cell is the card's
+   heading and .actions holds its buttons. */
+.table-fit {
+  container-type: inline-size;
+}
+
+@container (max-width: 767px) {
+  .phone-cards {
+    display: block;
+    min-width: 0;
+  }
+
+  .phone-cards thead {
+    display: none;
+  }
+
+  .phone-cards tbody {
+    display: block;
+  }
+
+  .phone-cards tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 12px 16px;
+    padding: 16px;
+  }
+
+  .phone-cards td {
+    display: block;
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .phone-cards td[data-label] {
+    grid-column: auto;
+  }
+
+  .phone-cards td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #64748b;
+  }
+
+  /* No buttons for this row: leave no empty line. */
+  .phone-cards td.actions:not(:has(button, a)) {
+    display: none;
+  }
+
+  .phone-cards td.actions > div {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .phone-cards td.actions > div > :is(button, a) {
+    display: inline-flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+    font-size: 13px;
+  }
+
+  .phone-cards td.actions > div > .w-7 {
+    flex: 0 0 40px;
+  }
+}
+
+@media (max-width: 1023px) {
+  /* The smallest labels are hard to read at arm's length. */
+  .text-\[8px\],
+  .text-\[9px\],
+  .text-\[10px\] {
+    font-size: 11px;
+  }
+
+  .text-\[11px\] {
+    font-size: 12px;
+  }
+
+  /* Widely spaced capitals take room the words need. */
+  [class*='tracking-[0.1'],
+  [class*='tracking-[0.2'] {
+    letter-spacing: 0.04em;
+  }
+}
+
+/* iPhones zoom the whole page when a field with smaller text is tapped. */
+@media (max-width: 767px), (pointer: coarse) {
+  :is(input, select, textarea):is(.text-xs, .text-sm, .text-\[11px\], .text-\[13px\]) {
+    font-size: 16px;
+  }
+}

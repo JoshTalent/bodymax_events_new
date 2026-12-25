@@ -61,7 +61,7 @@ export default function ClubCreate() {
           <CardHeader title="Club Details" />
           <CardBody className="space-y-4">
             <Input label="Club Name" value={form.clubName} onChange={set('clubName')} required placeholder="e.g. Iron Fist Boxing Club" />
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input label="Contact Person" value={form.contactName} onChange={set('contactName')} />
               <Input label="Contact Phone" value={form.contactPhone} onChange={set('contactPhone')} />
             </div>

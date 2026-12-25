@@ -417,7 +417,7 @@ export default function ProEventCockpit({ event, canManage = false }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <button
               onClick={() => navigate('/app/events')}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-[11px] font-bold text-slate-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/10 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] min-h-9 px-3 py-1.5 text-[11px] font-bold text-slate-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/10 hover:text-white"
             >
               <Icon name="chevronRight" className="h-3.5 w-3.5 rotate-180" />
               All events
@@ -470,7 +470,7 @@ export default function ProEventCockpit({ event, canManage = false }) {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid w-full grid-cols-2 items-center gap-2 max-sm:[&>button]:whitespace-nowrap max-sm:[&>button]:px-2 max-sm:[&>button]:text-xs sm:flex sm:w-auto sm:flex-wrap">
               {canManage && (
                 <select
                   value={status}
@@ -568,7 +568,7 @@ export default function ProEventCockpit({ event, canManage = false }) {
 
       {/* ── How this works ───────────────────────────────────────────── */}
       <div className="overflow-hidden rounded-2xl border border-amber-200/70 bg-gradient-to-r from-amber-50 via-white to-rose-50/60 px-4 py-4 sm:px-5">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {[
             { n: '1', title: 'Sign your fighters', text: 'Add every professional boxer with photos, record, rankings, team and medicals. No clubs, no public registrations.' },
             { n: '2', title: 'Build the card yourself', text: 'Pair fighters manually and set main event, co-main, undercard, rounds and title bouts.' },
@@ -625,7 +625,7 @@ export default function ProEventCockpit({ event, canManage = false }) {
             />
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {roster.map((entry) => {
               const b = entry.boxer || {}
               const bp = b.professional || {}
@@ -812,7 +812,7 @@ export default function ProEventCockpit({ event, canManage = false }) {
             </Button>
           )}
         </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {[
             ['Date', eventData?.eventDate ? fmtDate(eventData.eventDate) : ''],
             ['Venue', eventData?.venue],
@@ -863,7 +863,7 @@ export default function ProEventCockpit({ event, canManage = false }) {
           <form onSubmit={saveEvent} className="space-y-5">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Event basics</p>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <Input label="Event name *" value={editForm.name} onChange={setEdit('name')} required />
                 <Input label="Event date" type="date" value={editForm.eventDate} onChange={setEdit('eventDate')} />
                 <Input label="Venue" value={editForm.venue} onChange={setEdit('venue')} placeholder="e.g. Kigali Arena" />
@@ -878,7 +878,7 @@ export default function ProEventCockpit({ event, canManage = false }) {
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Promotion & series</p>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <Input label="Promotion name" value={editForm.promotionName} onChange={setEdit('promotionName')} placeholder="e.g. Bodymax Promotions" />
                 <Input label="Series name" value={editForm.seriesName} onChange={setEdit('seriesName')} placeholder="e.g. Fight Night Series" />
                 <Input label="Event number" type="number" value={editForm.eventNumber} onChange={setEdit('eventNumber')} placeholder="e.g. 4" />
@@ -889,7 +889,7 @@ export default function ProEventCockpit({ event, canManage = false }) {
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Broadcast & ticketing</p>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <Input label="Broadcast network" value={editForm.broadcastNetwork} onChange={setEdit('broadcastNetwork')} placeholder="e.g. SuperSport" />
                 <Input label="Stream URL" value={editForm.broadcastStreamUrl} onChange={setEdit('broadcastStreamUrl')} placeholder="https://…" />
                 <Input label="Ticket URL" value={editForm.ticketingUrl} onChange={setEdit('ticketingUrl')} placeholder="https://tickets…" />
@@ -909,7 +909,7 @@ export default function ProEventCockpit({ event, canManage = false }) {
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Fight night logistics</p>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <Input label="Doors open" value={editForm.doorsOpen} onChange={setEdit('doorsOpen')} placeholder="e.g. 18:00" />
                 <Input label="First bell" value={editForm.firstBell} onChange={setEdit('firstBell')} placeholder="e.g. 19:30" />
                 <Input label="Weigh-in venue" value={editForm.weighInVenue} onChange={setEdit('weighInVenue')} placeholder="e.g. Arena Hall B" />

@@ -51,8 +51,8 @@ export function PublicFooter() {
           <div className="text-sm">
             <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Explore</p>
             <ul className="mt-3 space-y-2.5">
-              <li><Link to="/" className="text-slate-500 transition hover:text-white">Home</Link></li>
-              <li><Link to="/events" className="text-slate-500 transition hover:text-white">Events</Link></li>
+              <li><Link to="/" className="inline-block py-1.5 text-slate-500 transition hover:text-white">Home</Link></li>
+              <li><Link to="/events" className="inline-block py-1.5 text-slate-500 transition hover:text-white">Events</Link></li>
             </ul>
           </div>
         </div>

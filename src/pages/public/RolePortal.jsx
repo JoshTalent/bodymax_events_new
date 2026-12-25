@@ -66,10 +66,10 @@ function FightCell({ reg, isWinner, accentSoft }) {
         {initials(reg?.boxerId?.fullName)}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-semibold text-slate-900">
+        <span className="block break-words text-[15px] font-semibold text-slate-900">
           {reg?.boxerId?.fullName || <span className="italic text-slate-400">Bye</span>}
         </span>
-        <span className="block truncate text-xs text-slate-500">{clubLabel(reg)}</span>
+        <span className="block break-words text-xs text-slate-500">{clubLabel(reg)}</span>
       </span>
       {isWinner && <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-wider text-emerald-600">Winner</span>}
     </div>
@@ -107,7 +107,7 @@ function ScheduleList({ schedule, accentSolid, accentSoft, showResult }) {
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-900">Bout #{b.boutNumber}</p>
-                  <p className="truncate text-xs text-slate-500">{cat}</p>
+                  <p className="break-words text-xs text-slate-500">{cat}</p>
                 </div>
               </div>
               <div className="shrink-0">
@@ -161,8 +161,8 @@ function BoxerCard({ boxer, accentSolid, onClick }) {
           </span>
         )}
         <div className="min-w-0">
-          <p className="truncate text-[15px] font-bold text-slate-900">{boxer.fullName}</p>
-          <p className="truncate text-xs text-slate-500">{boxer.clubName || 'Guest boxer'}</p>
+          <p className="break-words text-[15px] font-bold text-slate-900">{boxer.fullName}</p>
+          <p className="break-words text-xs text-slate-500">{boxer.clubName || 'Guest boxer'}</p>
         </div>
       </div>
       <div className="px-4 py-4 sm:px-5">
@@ -234,7 +234,7 @@ function BoxerProfileSheet({ boxer, schedule, onClose, accentSoft }) {
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="relative w-full max-w-lg rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl sm:max-h-[85vh] flex flex-col max-h-[92vh] animate-in slide-in-from-bottom duration-200">
+      <div className="relative w-full max-w-lg rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl sm:max-h-[85vh] flex flex-col max-h-[92dvh] animate-in slide-in-from-bottom duration-200">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-5 py-3 sm:rounded-t-3xl">
           <p className="text-sm font-bold text-slate-900">Fighter Profile</p>
           <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-500 transition hover:bg-slate-200 hover:text-slate-700" aria-label="Close">X</button>
@@ -251,8 +251,8 @@ function BoxerProfileSheet({ boxer, schedule, onClose, accentSoft }) {
                 </span>
               )}
               <div className="min-w-0">
-                <h3 className="truncate text-xl font-extrabold text-slate-900">{boxer.fullName}</h3>
-                <p className="truncate text-sm text-slate-500">{boxer.clubName || 'Guest boxer'}</p>
+                <h3 className="break-words text-xl font-extrabold text-slate-900">{boxer.fullName}</h3>
+                <p className="break-words text-sm text-slate-500">{boxer.clubName || 'Guest boxer'}</p>
                 {boxer.nationality && <p className="mt-0.5 text-xs text-slate-400">{boxer.nationality}</p>}
               </div>
             </div>
@@ -489,12 +489,12 @@ function PortalShell({ data }) {
                         <div className="flex min-w-0 items-center gap-3">
                           <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white', cfg.accentSolid)}>{i + 1}</span>
                           <div className="min-w-0">
-                            <p className="truncate font-semibold text-slate-900">
+                            <p className="break-words font-semibold text-slate-900">
                               {b.winnerId?.boxerId?.fullName}{' '}
                               <span className="font-normal text-slate-400">beat</span>{' '}
                               {b.boxerAId?.boxerId?.fullName === b.winnerId?.boxerId?.fullName ? b.boxerBId?.boxerId?.fullName : b.boxerAId?.boxerId?.fullName}
                             </p>
-                            <p className="mt-0.5 truncate text-xs text-slate-500">
+                            <p className="mt-0.5 break-words text-xs text-slate-500">
                               Bout #{b.boutNumber}{b.result?.method ? ` · ${b.result.method}` : ''}{b.result?.round ? ` · Round ${b.result.round}` : ''}
                             </p>
                           </div>

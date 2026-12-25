@@ -170,7 +170,7 @@ export default function EventCreate() {
         {eventType === 'professional' && (
           <Card>
             <CardHeader title="Professional Fight Night" subtitle="Promotion, sanctioning and logistics" />
-            <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <CardBody className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Input label="Series name" value={pro.seriesName} onChange={(e) => setPro({ ...pro, seriesName: e.target.value })} placeholder="e.g. Bodymax Fight Night" />
               <Input label="Event number" type="number" value={pro.eventNumber} onChange={(e) => setPro({ ...pro, eventNumber: e.target.value })} placeholder="e.g. 12" />
               <Input label="Tagline" value={pro.tagline} onChange={(e) => setPro({ ...pro, tagline: e.target.value })} placeholder="e.g. The Takeover" />
@@ -203,7 +203,7 @@ export default function EventCreate() {
           <CardBody className="space-y-4">
             <Input label="Event Name" value={form.name} onChange={set('name')} required placeholder="e.g. Midlands Championship 2026" />
             <Textarea label="Description" value={form.description} onChange={set('description')} rows={3} placeholder="What is this event about?" />
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input label="Venue" value={form.venue} onChange={set('venue')} placeholder="Venue name" />
               <Input label="Location" value={form.location} onChange={set('location')} placeholder="City, Country" />
             </div>
@@ -212,7 +212,7 @@ export default function EventCreate() {
 
         <Card>
           <CardHeader title="Dates" />
-          <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <CardBody className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Input label="Event Date" type="date" value={form.eventDate} onChange={set('eventDate')} />
             <Input label="Registration Opens" type="date" value={form.registrationOpens} onChange={set('registrationOpens')} />
             <Input label="Registration Deadline" type="date" value={form.registrationDeadline} onChange={set('registrationDeadline')} />

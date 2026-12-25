@@ -208,7 +208,7 @@ export default function PromoterDashboard() {
       )}
 
       {/* KPI cards */}
-      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Total registrations"
           value={data.registrationCount}
@@ -253,7 +253,7 @@ export default function PromoterDashboard() {
       </div>
 
       {/* Analytics */}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel
           className="lg:col-span-2"
           delay="delay-2"
@@ -264,7 +264,7 @@ export default function PromoterDashboard() {
               <span className="hidden rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-bold text-slate-500 sm:inline">
                 Last 6 months
               </span>
-              <Link to="/app/registrations" className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:text-brand-800">
+              <Link to="/app/registrations" className="inline-flex min-h-10 items-center gap-1 text-[11px] lg:min-h-0 font-bold text-brand-700 hover:text-brand-800">
                 View all
                 <Icon name="arrowUpRight" className="h-3.5 w-3.5" />
               </Link>
@@ -340,7 +340,7 @@ export default function PromoterDashboard() {
       </div>
 
       {/* Distribution + readiness */}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel
           className="lg:col-span-2"
           delay="delay-3"
@@ -394,7 +394,7 @@ export default function PromoterDashboard() {
       </div>
 
       {/* Next event + top clubs */}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="animate-rise delay-4 relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-brand-950 p-6 text-white shadow-xl shadow-slate-900/10 lg:col-span-2">
           <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full bg-brand-500/25 blur-3xl" />
           <div className="absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-indigo-500/15 blur-3xl" />
@@ -497,7 +497,7 @@ export default function PromoterDashboard() {
       </div>
 
       {/* Events + activity */}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel
           className="lg:col-span-2"
           bodyClassName="p-0"
@@ -521,8 +521,8 @@ export default function PromoterDashboard() {
               action={<Link to="/app/events/new" className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-2 text-xs font-bold text-white">New Event</Link>}
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left text-sm">
+            <div className="table-fit overflow-x-auto">
+              <table className="phone-cards w-full min-w-[680px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50/60 text-[10px] uppercase tracking-wider text-slate-400">
                     <th className="px-5 py-2.5 font-bold">Event</th>
@@ -541,19 +541,19 @@ export default function PromoterDashboard() {
                             {initials(ev.name)}
                           </span>
                           <span className="min-w-0">
-                            <span className="block max-w-[220px] truncate font-bold text-slate-900 group-hover:text-brand-700">{ev.name}</span>
+                            <span className="block font-bold lg:max-w-[220px] lg:truncate text-slate-900 group-hover:text-brand-700">{ev.name}</span>
                             <span className="block truncate text-[11px] text-slate-500">{ev.venue || 'Venue TBA'}</span>
                           </span>
                         </Link>
                       </td>
-                      <td className="whitespace-nowrap px-5 py-3 text-xs font-semibold text-slate-600">{fmtShortDate(ev.eventDate)}</td>
-                      <td className="px-5 py-3">
+                      <td data-label="Date" className="whitespace-nowrap px-5 py-3 text-xs font-semibold text-slate-600">{fmtShortDate(ev.eventDate)}</td>
+                      <td data-label="Entries" className="px-5 py-3">
                         <span className="text-sm font-bold text-slate-900">{ev.registrationCount}</span>
                       </td>
-                      <td className="px-5 py-3">
+                      <td data-label="Status" className="px-5 py-3">
                         <StatusBadge status={ev.registrationOpen ? 'open' : ev.status} />
                       </td>
-                      <td className="px-5 py-3">
+                      <td className="actions px-5 py-3">
                         <div className="flex items-center justify-end gap-1.5">
                           {ev.eventType !== 'professional' && (
                             <Link
@@ -628,7 +628,7 @@ export default function PromoterDashboard() {
       </div>
 
       {/* Footer insight strip */}
-      <div className="animate-rise delay-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="animate-rise delay-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           { label: 'Clubs in network', value: data.clubCount, icon: 'clubs', tone: 'text-brand-600 bg-brand-50' },
           { label: 'Registered boxers', value: data.boxerCount, icon: 'boxers', tone: 'text-violet-600 bg-violet-50' },

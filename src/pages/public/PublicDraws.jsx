@@ -458,7 +458,7 @@ function DrawHeader({ event, t, lang, chooseLang }) {
                 type="button"
                 onClick={() => chooseLang(code)}
                 className={cn(
-                  'rounded-full px-3 py-1 text-[11px] font-bold transition',
+                  'rounded-full px-3 py-2 text-[11px] font-bold transition',
                   lang === code ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-300 hover:text-white'
                 )}
               >
@@ -585,7 +585,28 @@ function AmateurDrawPage({ event, bouts, t, lang, chooseLang, showLang }) {
               <p className="mt-1 text-xs text-slate-500">{t.noBoutsBody}</p>
             </div>
           ) : (
-            <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200">
+            <>
+            <ol className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:hidden">
+              {rows.map((row) => (
+                <li key={row.key} className="overflow-hidden rounded-2xl border border-slate-200">
+                  <div className="flex items-center justify-between gap-3 bg-slate-50 px-3 py-2">
+                    <span className="text-xs font-bold text-slate-600">{t.bout} <span className="text-slate-900">{row.number}</span></span>
+                    {weightBadge(row.a.weight || row.b.weight)}
+                  </div>
+                  {[
+                    { info: row.a, won: row.winnerA, side: 'border-red-500', corner: t.redCorner },
+                    { info: row.b, won: row.winnerB, side: 'border-blue-600', corner: t.blueCorner },
+                  ].map((c) => (
+                    <div key={c.corner} className={cn('border-l-4 border-t border-t-slate-100 px-3 py-2.5', c.side)}>
+                      <span className="sr-only">{c.corner}: </span>
+                      {boxerCell(c.info, c.won, !c.info.name)}
+                      {c.info.name && <p className="mt-0.5 text-xs text-slate-500">{c.info.club || t.individual}</p>}
+                    </div>
+                  ))}
+                </li>
+              ))}
+            </ol>
+            <div className="mt-4 hidden overflow-x-auto rounded-2xl border border-slate-200 lg:block">
               <table className="w-full min-w-[860px] border-collapse text-left text-sm">
                 <thead>
                   <tr>
@@ -667,6 +688,7 @@ function AmateurDrawPage({ event, bouts, t, lang, chooseLang, showLang }) {
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           <p className="mt-4 flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
@@ -878,7 +900,7 @@ export default function PublicDraws() {
           </section>
 
           <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
               {/* Fight card */}
               <section>
                 <div className="mb-4 flex flex-wrap items-end justify-between gap-2">

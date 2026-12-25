@@ -209,7 +209,7 @@ export default function EventRegister() {
           type="button"
           onClick={() => chooseLang(code)}
           className={cn(
-            'rounded-full px-3 py-1 text-xs font-semibold transition',
+            'rounded-full px-3 py-2 text-xs font-semibold transition',
             lang === code ? 'bg-white text-slate-900' : 'text-slate-200 hover:text-white'
           )}
         >
@@ -401,7 +401,7 @@ export default function EventRegister() {
                         required
                         placeholder={t.fullNamePlaceholder}
                       />
-                      <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Select label={t.weightCategory} value={b.weight} onChange={(e) => updateBoxer(i, 'weight', e.target.value)} required>
                           <option value="">{t.selectWeight}</option>
                           {event.weightCategories.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -411,7 +411,7 @@ export default function EventRegister() {
                           {event.ageCategories.map((c) => <option key={c} value={c}>{c}</option>)}
                         </Select>
                       </div>
-                      <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Select label={t.gender} value={b.gender} onChange={(e) => updateBoxer(i, 'gender', e.target.value)} required>
                           <option value="">{t.selectGender}</option>
                           <option value="M">{t.male}</option>
@@ -466,7 +466,7 @@ export default function EventRegister() {
 
               <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 shadow-sm">
                 <p className="mt-3 text-sm font-medium leading-relaxed text-emerald-900">{t.paymentBody}</p>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div className="rounded-xl bg-white/70 px-4 py-3 ring-1 ring-emerald-200">
                     <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-600">{t.paymentCodeLabel}</p>
                     <p className="mt-0.5 font-mono text-lg font-bold tracking-wider text-emerald-900"> 037597</p>

@@ -145,7 +145,7 @@ export function DrawBuilder({ event, isPro, scopeLabel, scope, bouts, pool, entr
               The main event is a title fight
             </label>
             {title.on && (
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input id="title-name" label="Title" value={title.name} onChange={(e) => setTitle((t) => ({ ...t, name: e.target.value }))} placeholder="Undisputed Championship" />
                 <Input id="title-body" label="Sanctioning body" value={title.body} onChange={(e) => setTitle((t) => ({ ...t, body: e.target.value }))} placeholder="e.g. WBC" />
               </div>
@@ -159,7 +159,7 @@ export function DrawBuilder({ event, isPro, scopeLabel, scope, bouts, pool, entr
             const [wa, wb] = [weightOf(byId.get(r.a)), weightOf(byId.get(r.b))]
             return (
               <li key={r.key} className="rounded-xl border border-slate-200 p-3">
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {corner(r, 'a')}
                   {corner(r, 'b')}
                 </div>

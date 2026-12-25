@@ -38,8 +38,8 @@ export default function PublicBoxer() {
             <Icon name="users" className="h-8 w-8 text-slate-400" />
           </div>
           <h1 className="mt-5 text-2xl font-bold text-slate-900">Loading boxer</h1>
-          <PublicFooter />
         </div>
+        <PublicFooter />
       </div>
     )
   }
@@ -57,8 +57,8 @@ export default function PublicBoxer() {
           <Link to="/events" className="mt-6 inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-500">
             ← Back to events
           </Link>
-          <PublicFooter />
         </div>
+        <PublicFooter />
       </div>
     )
   }
@@ -88,7 +88,7 @@ export default function PublicBoxer() {
         <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.04)_1px,transparent_1px)] bg-[size:44px_44px]" />
         <div className="absolute -top-24 right-10 h-72 w-72 rounded-full bg-brand-600/20 blur-3xl" />
         <div className="relative mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20">
-          <Link to="/events" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-400 transition hover:text-white">
+          <Link to="/events" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-slate-400 transition hover:text-white">
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
             All events
           </Link>
@@ -169,7 +169,7 @@ export default function PublicBoxer() {
 
       <main className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
         {/* Record chips */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
           {[
             { label: 'Wins', value: wins, color: 'emerald' },
             { label: 'Losses', value: losses, color: 'rose' },
@@ -183,7 +183,7 @@ export default function PublicBoxer() {
           ))}
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Left: record & titles */}
           <div className="lg:col-span-1 space-y-6">
             <Card title="Record">

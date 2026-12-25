@@ -191,7 +191,7 @@ export default function WeighIn() {
         <HeroBackdrop />
         <div className="relative p-5 sm:p-7">
           <div className="flex items-center justify-between gap-3">
-            <Link to={`/app/events/${id}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 transition hover:text-white">
+            <Link to={`/app/events/${id}`} className="inline-flex min-h-10 items-center gap-1.5 text-xs font-bold text-slate-300 lg:min-h-0 transition hover:text-white">
               <Icon name="chevronRight" className="h-3.5 w-3.5 rotate-180" />
               Back to event
             </Link>
@@ -295,7 +295,7 @@ export default function WeighIn() {
                       <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black', TONES[row.state].avatar)}>{initials(row.name)}</span>
                       <div className="min-w-0 flex-1">
                         <p className="break-words text-sm font-bold text-slate-900">{row.name}</p>
-                        <p className="truncate text-xs text-slate-500">{row.club}</p>
+                        <p className="break-words text-xs text-slate-500">{row.club}</p>
                       </div>
                       <StatusBadge status={row.reg.status} />
                     </div>
@@ -479,8 +479,8 @@ function WeighInModal({ event, reg, onClose, onSaved }) {
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-black text-white">{initials(row.name)}</span>
           <div className="min-w-0">
-            <p className="truncate text-base font-black text-slate-900">{row.name}</p>
-            <p className="truncate text-xs text-slate-500">{row.club}</p>
+            <p className="break-words text-base font-black text-slate-900">{row.name}</p>
+            <p className="break-words text-xs text-slate-500">{row.club}</p>
           </div>
         </div>
 

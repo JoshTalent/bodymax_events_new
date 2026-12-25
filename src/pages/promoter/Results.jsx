@@ -56,7 +56,7 @@ function Corner({ boxer, result }) {
       <Avatar boxer={boxer} dim={lost} />
       <div className="min-w-0 flex-1">
         <p className={cn('break-words text-[15px] leading-tight', lost ? 'font-semibold text-slate-500' : 'font-black text-slate-900')}>{boxer.name}</p>
-        {boxer.club && <p className="mt-0.5 truncate text-xs text-slate-500">{boxer.club}</p>}
+        {boxer.club && <p className="mt-0.5 break-words text-xs text-slate-500">{boxer.club}</p>}
         <span className="sr-only">{boxer.corner} corner</span>
       </div>
       {result === 'win' && (
@@ -91,7 +91,7 @@ function BoutCard({ row, time, onRecord, onRemove }) {
             {row.className || 'No weight class'}
             {row.classRange && <span className="ml-1.5 font-bold text-amber-700">{row.classRange}</span>}
           </p>
-          <p className="truncate text-[11px] text-slate-500">{[row.age, format].filter(Boolean).join(' · ')}</p>
+          <p className="break-words text-[11px] text-slate-500">{[row.age, format].filter(Boolean).join(' · ')}</p>
         </div>
         {row.title && <span className="max-w-[40%] truncate rounded-md bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800">{row.title}</span>}
         {!decided && waiting && <span className={cn('shrink-0 rounded-md px-2 py-1 text-[10px] font-bold', waiting.cls)}>{waiting.label}</span>}
@@ -102,7 +102,7 @@ function BoutCard({ row, time, onRecord, onRemove }) {
         )}
       </header>
 
-      <div className="grid divide-y divide-slate-100 md:grid-cols-2 md:divide-x md:divide-y-0">
+      <div className="grid grid-cols-1 divide-y divide-slate-100 md:grid-cols-2 md:divide-x md:divide-y-0">
         <Corner boxer={row.red} result={outcome(row.red)} />
         <Corner boxer={row.blue} result={outcome(row.blue)} />
       </div>
@@ -275,7 +275,7 @@ export default function Results() {
       <section className="relative overflow-hidden rounded-2xl bg-slate-950 text-white shadow-lg">
         <HeroBackdrop />
         <div className="relative p-5 sm:p-7">
-          <Link to={`/app/events/${id}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 transition hover:text-white">
+          <Link to={`/app/events/${id}`} className="inline-flex min-h-10 items-center gap-1.5 text-xs font-bold text-slate-300 lg:min-h-0 transition hover:text-white">
             <Icon name="chevronRight" className="h-3.5 w-3.5 rotate-180" />
             Back to event
           </Link>
@@ -358,7 +358,7 @@ export default function Results() {
                     aria-pressed={filter === f.id}
                     onClick={() => setFilter(f.id)}
                     className={cn(
-                      'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition',
+                      'inline-flex h-9 items-center gap-1.5 rounded-lg px-3 lg:h-8 text-xs font-bold transition',
                       filter === f.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     )}
                   >
@@ -530,7 +530,7 @@ function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
       <form id="result-form" onSubmit={submit} className="space-y-4">
         <fieldset>
           <legend className="mb-1.5 text-xs font-bold text-slate-600">Who won?</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {[row.red, row.blue].filter(Boolean).map((c) => {
               const picked = form.winnerId === c.id
               return (
@@ -545,7 +545,7 @@ function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
                   <Avatar boxer={c} />
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-sm font-black text-slate-900">{c.name}</span>
-                    <span className="block truncate text-xs text-slate-500">{c.club}</span>
+                    <span className="block break-words text-xs text-slate-500">{c.club}</span>
                   </span>
                   {picked && <Icon name="checkCircle" className="h-5 w-5 shrink-0 text-emerald-600" />}
                 </label>
@@ -554,7 +554,7 @@ function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
           </div>
         </fieldset>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Select id="result-method" label="How it ended" value={form.method} onChange={(e) => set({ method: e.target.value })} className="h-11">
             {(isPro || !form.method) && <option value="">Select a method</option>}
             {(isPro ? PRO_METHODS : AMATEUR_METHODS).map((m) => <option key={m} value={m}>{m}</option>)}

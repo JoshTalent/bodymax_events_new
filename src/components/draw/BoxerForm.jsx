@@ -28,7 +28,7 @@ export function ManualBoxerFields({ form, setForm, event }) {
     <div className="space-y-3">
       <Input label="Full Name" value={form.fullName} onChange={set('fullName')} required placeholder="Boxer's full name" />
       <Input label="Club / Team (optional)" value={form.clubName} onChange={set('clubName')} placeholder="Leave empty for an individual boxer" />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {weights.length ? (
           <Select label="Weight Category" value={form.weight} onChange={set('weight')} required>
             <option value="">Select weight…</option>
@@ -46,7 +46,7 @@ export function ManualBoxerFields({ form, setForm, event }) {
           <Input label="Age Category" value={form.age} onChange={set('age')} placeholder="e.g. Elite" />
         )}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Select label="Gender" value={form.gender} onChange={set('gender')} required>
           <option value="">Select gender…</option>
           <option value="M">Male</option>

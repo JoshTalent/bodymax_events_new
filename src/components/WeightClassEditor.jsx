@@ -48,7 +48,7 @@ export default function WeightClassEditor({ value = [], onChange, disabled = fal
             const label = weightClassLabel(row)
             return (
               <div key={index} className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-                <div className="grid gap-2 sm:grid-cols-[1fr_96px_96px_auto]">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_96px_96px_auto]">
                   <input
                     className={inputClass}
                     value={row.name ?? ''}

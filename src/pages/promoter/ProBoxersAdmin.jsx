@@ -166,7 +166,7 @@ export default function ProBoxersAdmin() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
           { label: 'Pro Boxers', value: stats.total, icon: 'users', tone: 'bg-rose-50 text-rose-600' },
           { label: 'Career Wins', value: stats.wins, icon: 'trophy', tone: 'bg-emerald-50 text-emerald-600' },
@@ -248,8 +248,8 @@ export default function ProBoxersAdmin() {
         </div>
       ) : (
         <div className="console-card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-sm">
+          <div className="table-fit overflow-x-auto">
+            <table className="phone-cards w-full min-w-[980px] text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/60 text-[10px] uppercase tracking-wider text-slate-400">
                   <th className="px-5 py-3 font-bold">Boxer</th>
@@ -290,13 +290,13 @@ export default function ProBoxersAdmin() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td data-label="Division" className="px-5 py-3.5">
                         <Badge tone="blue" className="text-[11px]">{pro.division || '—'}</Badge>
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td data-label="Country" className="px-5 py-3.5">
                         <span className="inline-flex items-center gap-1 text-[11px] text-slate-600">{pro.country || b.nationality || '—'}</span>
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td data-label="Record" className="px-5 py-3.5">
                         <span className="inline-flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-700">
                           <span className="text-emerald-600">{rec.wins || 0}W</span>
                           <span className="text-slate-300">/</span>
@@ -306,14 +306,14 @@ export default function ProBoxersAdmin() {
                           {(rec.koWins || 0) > 0 && <span className="ml-1 text-[10px] font-bold text-amber-600">{rec.koWins}KO</span>}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td data-label="Stance, height / reach" className="px-5 py-3.5">
                         <span className="text-[11px] text-slate-600">{pro.stance || '—'} · {height} / {reach}</span>
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td data-label="Titles" className="px-5 py-3.5">
                         <span className="text-[11px] text-slate-600 truncate">{titleText}</span>
                         {titleOrg && <span className="block text-[10px] text-slate-400 truncate">{titleOrg}</span>}
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className="actions px-5 py-3.5">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => openEdit(b)}

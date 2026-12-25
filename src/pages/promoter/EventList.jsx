@@ -118,7 +118,7 @@ export default function EventList() {
               key={f.id}
               onClick={() => setFilter(f.id)}
               className={cn(
-                'rounded-lg px-3 py-1.5 text-[11px] font-bold transition',
+                'min-h-9 rounded-lg px-3 py-1.5 text-[11px] font-bold transition lg:min-h-0',
                 filter === f.id ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
               )}
             >
@@ -160,7 +160,7 @@ export default function EventList() {
           />
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((ev, i) => {
             const countdown = daysUntil(ev.eventDate)
             const isPro = ev.eventType === 'professional'
@@ -180,7 +180,7 @@ export default function EventList() {
                         {initials(ev.name)}
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate font-bold text-slate-900 group-hover:text-brand-700">{ev.name}</span>
+                        <span className="line-clamp-2 break-words font-bold leading-snug text-slate-900 group-hover:text-brand-700">{ev.name}</span>
                         <span className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-500">
                           <Icon name="flag" className="h-3 w-3 shrink-0" />
                           {ev.venue || 'Venue TBA'}
@@ -232,7 +232,7 @@ export default function EventList() {
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
                     <Link
                       to={`/app/events/${ev._id}`}
-                      className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold text-brand-700 transition hover:text-brand-800"
+                      className="inline-flex items-center min-h-10 gap-1 whitespace-nowrap text-[11px] lg:min-h-0 font-bold text-brand-700 transition hover:text-brand-800"
                     >
                       Open event
                       <Icon name="arrowUpRight" className="h-3.5 w-3.5" />
@@ -241,20 +241,20 @@ export default function EventList() {
                       {ev.eventType !== 'professional' && (
                         <Link
                           to={`/app/events/${ev._id}/weigh-in`}
-                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-600 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                          className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] lg:min-h-0 font-bold text-slate-600 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
                         >
                           Weigh-in
                         </Link>
                       )}
                       <Link
                         to={`/app/events/${ev._id}/draws`}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-600 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                        className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] lg:min-h-0 font-bold text-slate-600 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
                       >
                         Draws
                       </Link>
                       <Link
                         to={`/app/events/${ev._id}/results`}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-600 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                        className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] lg:min-h-0 font-bold text-slate-600 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
                       >
                         Results
                       </Link>

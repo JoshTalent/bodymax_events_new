@@ -97,7 +97,7 @@ export default function Home() {
         <div className="absolute left-1/2 top-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-blue-500/10 blur-3xl" />
 
         <div className="relative mx-auto max-w-7xl px-4 pb-28 pt-16 sm:px-6 sm:pt-24">
-          <div className="grid items-center gap-12 lg:grid-cols-[1.15fr_0.85fr]">
+          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1.15fr_0.85fr]">
             {/* Left — copy */}
             <div>
               <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-bold uppercase tracking-widest text-brand-300 backdrop-blur">
@@ -215,14 +215,14 @@ export default function Home() {
             <h2 className="mt-2 text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">Upcoming Events</h2>
             <p className="mt-2 max-w-lg text-slate-500">Official draws, live results and full fight cards for every sanctioned card.</p>
           </div>
-          <Link to="/events" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 transition hover:text-brand-700">
+          <Link to="/events" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-brand-600 transition hover:text-brand-700">
             All events
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" /></svg>
           </Link>
         </div>
 
         {loading ? (
-          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {[0, 1, 2].map((i) => (
               <div key={i} className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-slate-100" />
             ))}
@@ -233,7 +233,7 @@ export default function Home() {
             <p className="mt-1 text-sm text-slate-500">Check back soon — fight nights are on the way.</p>
           </div>
         ) : (
-          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {events.map((ev) => <PublicEventCard key={ev._id} ev={ev} />)}
           </div>
         )}
@@ -248,7 +248,7 @@ export default function Home() {
             <p className="mt-3 text-slate-500">From the first registration to the final result — Bodymax keeps every moving part in one place.</p>
           </div>
 
-          <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {features.map((f) => (
               <div key={f.title} className="group rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-xl">
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-lg shadow-brand-600/25 transition group-hover:scale-105">

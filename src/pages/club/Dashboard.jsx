@@ -127,7 +127,7 @@ export default function ClubDashboard() {
       </div>
 
       {/* Payments + upcoming in compact row */}
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Card className="p-5">
           <div className="flex items-center gap-3">
             <div className="rounded-lg bg-amber-50 p-2.5 text-amber-600">{icons.pay}</div>

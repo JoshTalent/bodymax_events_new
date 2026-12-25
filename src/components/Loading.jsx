@@ -22,7 +22,7 @@ export function Loading({ className, label = 'Loading...' }) {
 
 export function Empty({ title, message, action }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
+    <div className="flex flex-col items-center justify-center gap-2 px-5 py-12 sm:py-16 text-center">
       <p className="text-lg font-semibold text-slate-700">{title}</p>
       {message && <p className="max-w-sm text-sm text-slate-500">{message}</p>}
       {action && <div className="mt-3">{action}</div>}

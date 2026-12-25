@@ -38,7 +38,7 @@ export default function Login() {
         style={{ backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)', backgroundSize: '48px 48px' }}
       />
 
-      <div className="relative z-10 mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-10 lg:grid-cols-2 lg:gap-16 lg:px-8">
+      <div className="relative z-10 mx-auto grid grid-cols-1 w-full max-w-6xl items-center gap-10 px-4 py-10 lg:grid-cols-2 lg:gap-16 lg:px-8">
         <div className="hidden lg:block">
           <div className="inline-flex flex-col items-start gap-2">
             <span className="inline-flex rounded-2xl bg-white px-5 py-3 shadow-xl shadow-black/30">

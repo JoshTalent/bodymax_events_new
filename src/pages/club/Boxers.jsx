@@ -176,7 +176,7 @@ export default function ClubBoxers() {
       >
         <form onSubmit={handleSave} className="space-y-4">
           <Input label="Full Name" value={form.fullName} onChange={set('fullName')} required />
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input label="Date of Birth" type="date" value={form.dateOfBirth} onChange={set('dateOfBirth')} />
             <Select label="Gender" value={form.gender} onChange={set('gender')}>
               <option value="">Select</option>
@@ -184,11 +184,11 @@ export default function ClubBoxers() {
               <option value="F">Female</option>
             </Select>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input label="Nationality" value={form.nationality} onChange={set('nationality')} />
             <Input label="Identification No." value={form.identificationNumber} onChange={set('identificationNumber')} />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Select label="Weight Category" value={form.weightCategory} onChange={set('weightCategory')}>
               <option value="">Select a weight class</option>
               {form.weightCategory && !STANDARD_WEIGHT_LABELS.includes(form.weightCategory) && (
@@ -205,7 +205,7 @@ export default function ClubBoxers() {
             Weight categories are used for entries and draws. Official weight is recorded at weigh-in.
           </p>
           <Input label="Experience" value={form.experience} onChange={set('experience')} placeholder="e.g. Amateur, 3 years" />
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Input label="Wins" type="number" value={form.boxingRecord.wins} onChange={(e) => setForm({ ...form, boxingRecord: { ...form.boxingRecord, wins: e.target.value } })} />
             <Input label="Losses" type="number" value={form.boxingRecord.losses} onChange={(e) => setForm({ ...form, boxingRecord: { ...form.boxingRecord, losses: e.target.value } })} />
             <Input label="Draws" type="number" value={form.boxingRecord.draws} onChange={(e) => setForm({ ...form, boxingRecord: { ...form.boxingRecord, draws: e.target.value } })} />

@@ -125,8 +125,8 @@ export default function Users() {
         ) : rows.length === 0 ? (
           <Empty title="No users yet" message="Add your first user to get started." />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-left text-sm">
+          <div className="table-fit overflow-x-auto">
+            <table className="phone-cards w-full min-w-[620px] text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/60 text-[10px] uppercase tracking-wider text-slate-400">
                   <th className="px-5 py-3 font-bold">Member</th>
@@ -151,14 +151,14 @@ export default function Users() {
                           </span>
                         </div>
                       </td>
-                      <td className="px-5 py-3.5 text-xs text-slate-600">{u.email}</td>
-                      <td className="px-5 py-3.5">
+                      <td data-label="Email" className="px-5 py-3.5 text-xs text-slate-600">{u.email}</td>
+                      <td data-label="Access" className="px-5 py-3.5">
                         <span className={u.canManageUsers ? 'inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700' : 'inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600'}>
                           <Icon name={u.canManageUsers ? 'shield' : 'users'} className="h-3 w-3" />
                           {u.canManageUsers ? 'Owner' : 'User'}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className="actions px-5 py-3.5">
                         <div className="flex items-center justify-end gap-1.5">
                           <button onClick={() => openEdit(u)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700">
                             Edit

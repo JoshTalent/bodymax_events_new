@@ -1001,7 +1001,7 @@ export default function EventDetail() {
         <div className="relative z-10">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <nav className="flex min-w-0 items-center gap-1.5 text-[11px] font-bold text-slate-400" aria-label="Breadcrumb">
-              <button onClick={() => navigate('/app/events')} className="rounded-md px-1.5 py-0.5 transition hover:bg-white/10 hover:text-white">
+              <button onClick={() => navigate('/app/events')} className="rounded-md px-1.5 min-h-9 transition hover:bg-white/10 hover:text-white">
                 Events
               </button>
               <Icon name="chevronRight" className="h-3 w-3 shrink-0 text-slate-600" />
@@ -1010,8 +1010,8 @@ export default function EventDetail() {
             <SyncIndicator refreshing={refreshing} updatedAt={updatedAt} onRefresh={load} />
           </div>
 
-          <div className="mt-5 flex flex-wrap items-end justify-between gap-5">
-            <div className="min-w-0 flex-1">
+          <div className="mt-5 flex flex-col gap-5 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
+            <div className="min-w-0 lg:flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-500/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-brand-200 ring-1 ring-inset ring-brand-400/30">
                   <Icon name="medal" className="h-3 w-3" />
@@ -1178,7 +1178,7 @@ export default function EventDetail() {
       />
 
       {activeTab === 'overview' && (
-        <div className="grid gap-4 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           <div className="space-y-4 xl:col-span-2">
             {/* Action centre */}
             <Section
@@ -1211,7 +1211,7 @@ export default function EventDetail() {
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block text-[13px] font-bold text-slate-900">{a.title}</span>
-                          <span className="block truncate text-[11px] text-slate-500">{a.text}</span>
+                          <span className="block text-[11px] leading-snug text-slate-500 lg:truncate">{a.text}</span>
                         </span>
                         <span className="hidden shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-slate-500 transition group-hover:bg-white group-hover:text-brand-700 group-hover:shadow-sm sm:inline-flex">
                           {a.cta}
@@ -1229,7 +1229,7 @@ export default function EventDetail() {
               title="Entry pipeline"
               subtitle="How far every entry has progressed"
               icon="activity"
-              action={<span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black text-slate-600 tabular-nums">{regs.length} total</span>}
+              action={<span className="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black text-slate-600 tabular-nums">{regs.length} total</span>}
             >
               {regs.length === 0 ? (
                 <p className="py-6 text-center text-xs text-slate-400">No entries yet. Share the registration link to get started.</p>
@@ -1264,7 +1264,7 @@ export default function EventDetail() {
               )}
             </Section>
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {/* Weight class matrix */}
               <Section
                 title="Weight classes"
@@ -1299,7 +1299,7 @@ export default function EventDetail() {
                                 className="block w-full text-left disabled:cursor-default"
                               >
                                 <span className="flex items-center justify-between gap-2">
-                                  <span className="truncate font-bold text-slate-800">{row.label}</span>
+                                  <span className="font-bold leading-snug text-slate-800 lg:truncate">{row.label}</span>
                                   <span className="font-black text-slate-900 tabular-nums">{row.total}</span>
                                 </span>
                                 <span className="mt-1 block h-1 overflow-hidden rounded-full bg-slate-100">
@@ -1365,7 +1365,7 @@ export default function EventDetail() {
 
             {/* Event dossier */}
             <Section title="Event dossier" subtitle="Schedule, venue and competition setup" icon="flag" bodyClassName="p-0">
-              <div className="grid divide-y divide-slate-100 md:grid-cols-2 md:divide-x md:divide-y-0">
+              <div className="grid grid-cols-1 divide-y divide-slate-100 md:grid-cols-2 md:divide-x md:divide-y-0">
                 <dl className="divide-y divide-slate-100 px-5 py-1 text-sm">
                   <DetailRow label="Fight night" value={fmtDate(event.eventDate)} icon="calendar" />
                   <DetailRow label="Venue" value={event.venue} icon="flag" />
@@ -1403,7 +1403,7 @@ export default function EventDetail() {
                 </div>
               </div>
               {(event.rules || event.registrationRequirements) && (
-                <div className="grid gap-4 border-t border-slate-100 px-5 py-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 border-t border-slate-100 px-5 py-4 md:grid-cols-2">
                   {event.rules && (
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Competition rules</p>
@@ -1556,7 +1556,7 @@ export default function EventDetail() {
               <Empty title="No clubs in this event yet" message="Assign a club first, then enter its boxers into the event." />
             </Card>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {clubGroups.map((g) => (
                 <article key={g.key} className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_18px_40px_-26px_rgba(15,23,42,0.4)]">
                   <div className="flex items-start justify-between gap-3">
@@ -1565,8 +1565,8 @@ export default function EventDetail() {
                         {initials(g.name)}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-slate-900">{g.name}</p>
-                        <p className="truncate text-[11px] text-slate-500">{g.club?.contactName || (g.assigned ? 'Assigned club' : 'Joined via registration')}</p>
+                        <p className="break-words text-sm font-bold text-slate-900">{g.name}</p>
+                        <p className="break-words text-[11px] text-slate-500">{g.club?.contactName || (g.assigned ? 'Assigned club' : 'Joined via registration')}</p>
                       </div>
                     </div>
                     <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide', g.assigned ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
@@ -1597,7 +1597,7 @@ export default function EventDetail() {
                   )}
 
                   <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                    <button onClick={() => { setTab('boxers'); setClubFilter(g.key); setSearch('') }} className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:text-brand-800">
+                    <button onClick={() => { setTab('boxers'); setClubFilter(g.key); setSearch('') }} className="inline-flex min-h-10 items-center gap-1 text-[11px] font-bold text-brand-700 hover:text-brand-800 lg:min-h-0">
                       View boxers
                       <Icon name="arrowRight" className="h-3.5 w-3.5" />
                     </button>
@@ -1670,11 +1670,11 @@ export default function EventDetail() {
                 className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none"
               />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="grid w-full grid-cols-2 gap-2 lg:flex lg:w-auto lg:items-center">
               <select
                 value={genderFilter}
                 onChange={(e) => setGenderFilter(e.target.value)}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-brand-300 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                className="h-10 w-full min-w-0 rounded-lg lg:h-9 lg:w-auto border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-brand-300 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
               >
                 <option value="all">All genders</option>
                 <option value="M">Male</option>
@@ -1683,7 +1683,7 @@ export default function EventDetail() {
               <select
                 value={weightFilter}
                 onChange={(e) => setWeightFilter(e.target.value)}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-brand-300 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                className="h-10 w-full min-w-0 rounded-lg lg:h-9 lg:w-auto border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-brand-300 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
               >
                 <option value="all">All weights</option>
                 {weightMeta.options.map((w) => (
@@ -1693,7 +1693,7 @@ export default function EventDetail() {
               <select
                 value={ageFilter}
                 onChange={(e) => setAgeFilter(e.target.value)}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-brand-300 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                className="h-10 w-full min-w-0 rounded-lg lg:h-9 lg:w-auto border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-brand-300 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
               >
                 <option value="all">All ages</option>
                 {event.ageCategories?.length
@@ -1703,7 +1703,7 @@ export default function EventDetail() {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-brand-300 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                className="h-10 w-full min-w-0 rounded-lg lg:h-9 lg:w-auto border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-brand-300 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
               >
                 <option value="all">All statuses</option>
                 <option value="registered">Registered</option>
@@ -1716,7 +1716,7 @@ export default function EventDetail() {
                 <option value="completed">Completed</option>
               </select>
             </div>
-            <Button size="sm" onClick={downloadReport} className="ml-2 h-9 px-4 justify-center">
+            <Button size="sm" onClick={downloadReport} className="w-full lg:h-9 lg:w-auto">
               <Icon name="download" className="mr-1.5 h-3.5 w-3.5" />
               Download Report
             </Button>
@@ -1741,8 +1741,8 @@ export default function EventDetail() {
             </Card>
           ) : (
             <Card className="overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[860px] text-left text-sm">
+              <div className="table-fit overflow-x-auto">
+                <table className="phone-cards w-full min-w-[860px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50/60 text-[10px] uppercase tracking-[0.12em] text-slate-400">
                       <th className="px-5 py-3 font-bold">Boxer</th>
@@ -1772,20 +1772,20 @@ export default function EventDetail() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-5 py-3">
+                        <td data-label="Club" className="px-5 py-3">
                           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
                             <Icon name="clubs" className="h-3.5 w-3.5 text-slate-400" />
                             {r.boxerId?.clubName || r.clubName || 'Unattached'}
                           </span>
                         </td>
-                        <td className="px-5 py-3">
+                        <td data-label="Category" className="px-5 py-3">
                           <div className="flex flex-wrap gap-1">
                             {regWeight(r) && <Badge tone="blue" className="text-[10px]">{regWeight(r)}</Badge>}
                             {r.category?.age && <Badge tone="slate" className="text-[10px]">{r.category.age}</Badge>}
                             {!regWeight(r) && !r.category?.age && <span className="text-xs text-slate-400">—</span>}
                           </div>
                         </td>
-                        <td className="px-5 py-3">
+                        <td data-label="Record" className="px-5 py-3">
                           <span className="inline-flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1 text-[10px] font-bold text-slate-700">
                             <span className="text-emerald-600">{r.boxerId?.boxingRecord?.wins || 0}W</span>
                             <span className="text-slate-300">/</span>
@@ -1794,14 +1794,14 @@ export default function EventDetail() {
                             <span className="text-slate-500">{r.boxerId?.boxingRecord?.draws || 0}D</span>
                           </span>
                         </td>
-                        <td className="px-5 py-3">
+                        <td data-label="Weigh-in" className="px-5 py-3">
                           <div className="flex items-center gap-2">
                             <StatusBadge status={r.weighIn?.status} />
                             {r.weighIn?.officialWeightKg ? <span className="text-[10px] font-bold text-slate-600">{r.weighIn.officialWeightKg} kg</span> : null}
                           </div>
                         </td>
-                        <td className="px-5 py-3"><StatusBadge status={r.status} /></td>
-                        <td className="px-5 py-3">
+                        <td data-label="Status" className="px-5 py-3"><StatusBadge status={r.status} /></td>
+                        <td className="actions px-5 py-3">
                           <div className="flex items-center justify-end gap-1.5">
                             {r.weighIn?.status !== 'successful' ? (
                               <button
@@ -1856,8 +1856,8 @@ export default function EventDetail() {
             </Card>
           ) : (
             <Card className="overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[820px] text-left text-sm">
+              <div className="table-fit overflow-x-auto">
+                <table className="phone-cards w-full min-w-[820px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50/60 text-[10px] uppercase tracking-[0.12em] text-slate-400">
                       <th className="px-5 py-3 font-bold">Boxer</th>
@@ -1881,8 +1881,8 @@ export default function EventDetail() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-5 py-3 text-xs text-slate-600">{r.boxerId?.clubName || r.clubName || '—'}</td>
-                        <td className="px-5 py-3">
+                        <td data-label="Club" className="px-5 py-3 text-xs text-slate-600">{r.boxerId?.clubName || r.clubName || '—'}</td>
+                        <td data-label="Category" className="px-5 py-3">
                           <div className="flex flex-wrap gap-1">
                             {categoryLabel(r).length === 0
                               ? <span className="text-xs text-slate-400">—</span>
@@ -1891,8 +1891,8 @@ export default function EventDetail() {
                                 ))}
                           </div>
                         </td>
-                        <td className="px-5 py-3"><StatusBadge status={r.status} /></td>
-                        <td className="px-5 py-3">
+                        <td data-label="Status" className="px-5 py-3"><StatusBadge status={r.status} /></td>
+                        <td className="actions px-5 py-3">
                           <div className="flex items-center justify-end gap-1.5">
                             {['pending_approval', 'needs_correction'].includes(r.status) ? (
                               <>
@@ -1924,7 +1924,7 @@ export default function EventDetail() {
               stops working the moment you disable, regenerate or remove it.
             </p>
           </Card>
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {PORTAL_ROLES.map((cfg) => {
               const link = (portals || []).find((p) => p.role === cfg.role)
               const isBusy = portalBusy === cfg.role
@@ -2047,7 +2047,7 @@ export default function EventDetail() {
       >
         <form onSubmit={createClub} className="space-y-4">
           <Input label="Club name" value={clubForm.name} onChange={(e) => setClubForm({ ...clubForm, name: e.target.value })} required placeholder="e.g. Iron Fist Boxing Club" />
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input label="Contact person" value={clubForm.contactName} onChange={(e) => setClubForm({ ...clubForm, contactName: e.target.value })} />
             <Input label="Contact phone" value={clubForm.contactPhone} onChange={(e) => setClubForm({ ...clubForm, contactPhone: e.target.value })} />
           </div>
@@ -2155,7 +2155,7 @@ export default function EventDetail() {
           ) : (
             <div className="space-y-4">
               <Input label="Full name" value={newBoxer.fullName} onChange={(e) => setNewBoxer({ ...newBoxer, fullName: e.target.value })} placeholder="Boxer's full name" />
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Select label="Gender" value={newBoxer.gender} onChange={(e) => setNewBoxer({ ...newBoxer, gender: e.target.value })}>
                   <option value="M">Male</option>
                   <option value="F">Female</option>
@@ -2171,7 +2171,7 @@ export default function EventDetail() {
 
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
             <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Event category</p>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <CategoryField label="Weight" value={boxerCat.weight} onChange={(e) => setBoxerCat({ ...boxerCat, weight: e.target.value })} options={eventWeightLabels} placeholder="e.g. Flyweight · 48–51 kg" />
               {!isPro && <CategoryField label="Age" value={boxerCat.age} onChange={(e) => setBoxerCat({ ...boxerCat, age: e.target.value })} options={event.ageCategories} placeholder="e.g. Junior" />}
               <Select label="Gender category" value={boxerCat.gender} onChange={(e) => setBoxerCat({ ...boxerCat, gender: e.target.value })}>
@@ -2244,18 +2244,18 @@ export default function EventDetail() {
                 : 'Amateur events use club registration, approvals, weigh-ins and auto/manual draws.'}
             </p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input label="Venue" value={editForm.venue} onChange={(e) => setEditForm({ ...editForm, venue: e.target.value })} />
             <Input label="Location" value={editForm.location} onChange={(e) => setEditForm({ ...editForm, location: e.target.value })} />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Input label="Event date" type="date" value={editForm.eventDate} onChange={(e) => setEditForm({ ...editForm, eventDate: e.target.value })} />
             <Input label="Registration opens" type="date" value={editForm.registrationOpens} onChange={(e) => setEditForm({ ...editForm, registrationOpens: e.target.value })} />
             <Input label="Registration deadline" type="date" value={editForm.registrationDeadline} onChange={(e) => setEditForm({ ...editForm, registrationDeadline: e.target.value })} />
             <Input label="Weigh-in date" type="date" value={editForm.weighInDate} onChange={(e) => setEditForm({ ...editForm, weighInDate: e.target.value })} />
           </div>
           <WeightClassEditor value={editWeightClasses} onChange={setEditWeightClasses} />
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <TagInput label="Age categories" placeholder="e.g. Junior" values={editAgeCategories} setValues={setEditAgeCategories} />
           </div>
           <Textarea label="Competition rules" value={editForm.rules} onChange={(e) => setEditForm({ ...editForm, rules: e.target.value })} rows={2} />

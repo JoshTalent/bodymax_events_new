@@ -19,7 +19,7 @@ function PayInfo({ event }) {
         </svg>
         <p className="text-sm font-semibold text-slate-900">Where to Send the Fee</p>
       </div>
-      <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+      <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
         {acc.bankName && (
           <div className="flex justify-between"><dt className="text-slate-500">Bank</dt><dd className="font-medium text-slate-900">{acc.bankName}</dd></div>
         )}
@@ -396,7 +396,7 @@ export default function ClubRegister() {
                         )}
                       </button>
                       {checked && (needsWeightCat || needsAgeCat) && (
-                        <div className="mt-3 ml-[52px] grid gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-2">
+                        <div className="mt-3 ml-[52px] grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-2">
                           {needsWeightCat && (
                             <div>
                               <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Weight Class *</label>

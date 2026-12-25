@@ -308,14 +308,14 @@ export default function DashboardLayout() {
   )
 
   return (
-    <div className="console-bg min-h-screen md:pl-[268px]">
+    <div className="console-bg min-h-screen lg:pl-[268px]">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[268px] flex-col bg-ink-900 md:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[268px] flex-col bg-ink-900 lg:flex">
         <SidebarContent />
       </aside>
 
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/85 px-3 backdrop-blur-xl md:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/85 px-3 backdrop-blur-xl lg:hidden">
         <div className="flex items-center gap-1">
           <button
             aria-label="Open menu"
@@ -353,7 +353,7 @@ export default function DashboardLayout() {
       </header>
 
       {/* Desktop top bar */}
-      <header className="sticky top-0 z-20 hidden h-[76px] items-center gap-4 border-b border-slate-200/70 bg-white/75 px-8 backdrop-blur-xl md:flex lg:px-10">
+      <header className="sticky top-0 z-20 hidden h-[76px] items-center gap-4 border-b border-slate-200/70 bg-white/75 px-8 backdrop-blur-xl lg:flex lg:px-10">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
             <span>{meta.section}</span>
@@ -487,15 +487,15 @@ export default function DashboardLayout() {
       {/* Mobile slide-in menu */}
       {navOpen && (
         <>
-          <div className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm md:hidden" onClick={() => setNavOpen(false)} />
-          <aside className="animate-pop fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col bg-ink-900 shadow-2xl md:hidden">
+          <div className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm lg:hidden" onClick={() => setNavOpen(false)} />
+          <aside className="animate-pop fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col bg-ink-900 shadow-2xl lg:hidden">
             <SidebarContent mobile close={() => setNavOpen(false)} />
           </aside>
         </>
       )}
 
       {/* Main content */}
-      <main className="mx-auto w-full max-w-[1500px] px-4 py-5 pb-28 sm:px-6 md:px-8 md:py-8 lg:px-10 lg:py-9">
+      <main className="mx-auto w-full max-w-[1500px] px-4 py-5 pb-28 sm:px-6 lg:px-10 lg:py-9">
         <div key={location.pathname} className="animate-fade">
           {/* Keep the sidebar and header on screen while a page chunk loads. */}
           <Suspense fallback={<Loading />}>
@@ -506,7 +506,7 @@ export default function DashboardLayout() {
 
       {/* Mobile bottom nav */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/90 shadow-[0_-8px_30px_rgba(15,23,42,0.06)] backdrop-blur-xl md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/90 shadow-[0_-8px_30px_rgba(15,23,42,0.06)] backdrop-blur-xl lg:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <div className="grid" style={{ gridTemplateColumns: `repeat(${mobileNavItems.length}, minmax(0, 1fr))` }}>

@@ -478,8 +478,8 @@ export default function Registrations() {
       </div>
 
       <div className="mb-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-          <div className="min-w-0">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="col-span-2 min-w-0 lg:col-span-1">
             <label className="mb-1 block text-sm font-medium text-slate-700">Search</label>
             <div className="relative">
               <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -557,8 +557,8 @@ export default function Registrations() {
         />
       ) : (
         <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-sm">
+          <div className="table-fit overflow-x-auto">
+            <table className="phone-cards w-full min-w-[980px] text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs uppercase tracking-wider text-slate-500">
                   <th className="px-5 py-3 font-semibold">Boxer</th>
@@ -583,7 +583,7 @@ export default function Registrations() {
                           <div className="flex items-center gap-3">
                             <button
                               onClick={() => setExpanded(isOpen ? null : r._id)}
-                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                              className="flex h-10 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 lg:h-7 lg:w-7 transition hover:bg-slate-100 hover:text-slate-700"
                               aria-label="Toggle details"
                             >
                               <Icon name="chevron" className={cn('h-4 w-4 transition-transform', isOpen && 'rotate-180')} />
@@ -615,17 +615,17 @@ export default function Registrations() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td data-label="Club" className="px-5 py-3.5">
                           <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
                             <Icon name="flag" className="h-3.5 w-3.5 text-slate-400" />
                             {r.clubName || r.clubId?.name || '—'}
                           </span>
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td data-label="Event" className="px-5 py-3.5">
                           <p className="font-medium text-slate-800">{r.eventId?.name || 'Event'}</p>
                           <p className="text-xs text-slate-500">{fmtDateShort(r.eventId?.eventDate)}</p>
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td data-label="Category" className="px-5 py-3.5">
                           {cat.length === 0 ? (
                             <span className="text-slate-400">—</span>
                           ) : (
@@ -638,7 +638,7 @@ export default function Registrations() {
                             </div>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 text-center">
+                        <td data-label="Bouts" className="px-5 py-3.5 text-center">
                           {(r.numberOfBouts ?? 1) > 1 ? (
                             <span className="inline-flex rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700 ring-1 ring-inset ring-amber-200">
                               ×{r.numberOfBouts}
@@ -647,7 +647,7 @@ export default function Registrations() {
                             <span className="text-xs font-medium text-slate-500">1</span>
                           )}
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td data-label="Status" className="px-5 py-3.5">
                           <StatusPill status={r.status} />
                           {r.promoterFeedback && (
                             <p className="mt-1 max-w-44 truncate text-[11px] text-slate-500" title={`Feedback: ${r.promoterFeedback}`}>
@@ -655,13 +655,13 @@ export default function Registrations() {
                             </p>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 whitespace-nowrap text-slate-500">
+                        <td data-label="Registered" className="px-5 py-3.5 whitespace-nowrap text-slate-500">
                           <span className="inline-flex items-center gap-1.5">
                             <Icon name="calendar" className="h-3.5 w-3.5 text-slate-400" />
                             {fmtDate(r.createdAt)}
                           </span>
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td className="actions px-5 py-3.5">
                           <div className="flex items-center justify-end gap-1.5">
                             {r.whatsapp && (
                               <a
@@ -692,7 +692,7 @@ export default function Registrations() {
                               <button
                                 onClick={() => setDeleteBoxer(r.boxerId)}
                                 title="Delete boxer"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-300 transition hover:bg-rose-50 hover:text-rose-600"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                               >
                                 <Icon name="trash" className="h-4 w-4" />
                               </button>
@@ -720,7 +720,7 @@ export default function Registrations() {
                                 </button>
                               </>
                             ) : (
-                              <span className="w-5 text-center text-xs text-slate-300">·</span>
+                              <span className="hidden w-5 text-center text-xs text-slate-300 md:inline">·</span>
                             )}
                           </div>
                         </td>
@@ -728,7 +728,7 @@ export default function Registrations() {
                       {isOpen && (
                         <tr className="bg-slate-50/70">
                           <td colSpan={8} className="px-5 pb-4">
-                            <div className="grid gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4">
+                            <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4">
                               <div className="bg-white p-4">
                                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Club</p>
                                 <p className="mt-1 text-sm font-medium text-slate-800">{r.clubName || r.clubId?.name || '—'}</p>

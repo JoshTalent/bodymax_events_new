@@ -200,7 +200,7 @@ export const BoutCard = memo(function BoutCard({ bout, index, total, time, open,
       <div className="bg-white">
         <div className="flex items-stretch">
           <div className="flex w-11 shrink-0 items-center justify-center text-sm font-black tabular-nums text-slate-900 sm:w-14">{bout.boutNumber}</div>
-          <div className="grid min-w-0 flex-1 divide-y divide-slate-100 border-l border-slate-100 md:grid-cols-2 md:divide-x md:divide-y-0">
+          <div className="grid grid-cols-1 min-w-0 flex-1 divide-y divide-slate-100 border-l border-slate-100 md:grid-cols-2 md:divide-x md:divide-y-0">
             <Corner bout={bout} side="A" row on={on} />
             <Corner bout={bout} side="B" row on={on} />
           </div>
@@ -228,7 +228,7 @@ export const BoutCard = memo(function BoutCard({ bout, index, total, time, open,
         <span className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-lg bg-slate-950 px-1.5 text-xs font-black tabular-nums text-white">{bout.boutNumber}</span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-bold text-slate-800">{weight.name}</p>
-          <p className="truncate text-[11px] text-slate-500">
+          <p className="text-[11px] leading-snug text-slate-500">
             {weight.range && <span className="mr-2 font-bold tabular-nums text-amber-700">{weight.range}</span>}
             {[BILLING[bout.boutType], bout.titleFight && (bout.titleName || 'Title fight'), format].filter(Boolean).join(' · ')}
           </p>
@@ -243,7 +243,7 @@ export const BoutCard = memo(function BoutCard({ bout, index, total, time, open,
           {toggle}
         </div>
       </header>
-      <div className="grid divide-y divide-slate-100 md:grid-cols-2 md:divide-x md:divide-y-0">
+      <div className="grid grid-cols-1 divide-y divide-slate-100 md:grid-cols-2 md:divide-x md:divide-y-0">
         <Corner bout={bout} side="A" on={on} />
         <Corner bout={bout} side="B" on={on} />
       </div>

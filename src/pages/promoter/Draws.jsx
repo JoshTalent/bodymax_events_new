@@ -488,7 +488,7 @@ export default function Draws() {
         <div className="absolute inset-0 overflow-hidden rounded-2xl"><HeroBackdrop /></div>
         <div className="relative p-5 sm:p-7">
           <div className="flex items-center justify-between gap-3">
-            <Link to={`/app/events/${id}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 transition hover:text-white">
+            <Link to={`/app/events/${id}`} className="inline-flex min-h-10 items-center gap-1.5 text-xs font-bold text-slate-300 lg:min-h-0 transition hover:text-white">
               <Icon name="chevronRight" className="h-3.5 w-3.5 rotate-180" />
               Back to event
             </Link>
@@ -596,7 +596,7 @@ export default function Draws() {
                   type="button"
                   aria-pressed={filter === f.id}
                   onClick={() => setFilter(f.id)}
-                  className={cn('inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition', filter === f.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200')}
+                  className={cn('inline-flex h-9 items-center gap-1.5 rounded-lg px-3 lg:h-8 text-xs font-bold transition', filter === f.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200')}
                 >
                   {f.label}
                   <span className={cn('tabular-nums', filter === f.id ? 'text-slate-300' : 'text-slate-500')}>{f.count}</span>
@@ -604,7 +604,7 @@ export default function Draws() {
               ))}
               <div className="ml-auto flex rounded-lg bg-slate-100 p-0.5" role="group" aria-label="Card layout">
                 {[['cards', 'Cards', 'grid'], ['compact', 'List', 'menu']].map(([value, label, icon]) => (
-                  <button key={value} type="button" aria-label={label} title={label} aria-pressed={layout === value} onClick={() => chooseLayout(value)} className={cn('flex h-7 w-8 items-center justify-center rounded-md transition', layout === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800')}>
+                  <button key={value} type="button" aria-label={label} title={label} aria-pressed={layout === value} onClick={() => chooseLayout(value)} className={cn('flex h-9 w-10 items-center lg:h-7 lg:w-8 justify-center rounded-md transition', layout === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800')}>
                     <Icon name={icon} className="h-3.5 w-3.5" />
                   </button>
                 ))}

@@ -69,7 +69,7 @@ export default function Settings() {
         description="Manage your profile, sign-in details and account security."
       />
 
-      <div className="grid gap-5 lg:grid-cols-[280px,1fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[280px,1fr]">
         <aside className="space-y-4">
           <div className="console-card p-5 text-center">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-800 to-slate-950 text-xl font-black text-white shadow-lg">
@@ -135,7 +135,7 @@ export default function Settings() {
               </div>
               <CardBody className="space-y-4">
                 <Input label="Current Password" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Input label="New Password" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={6} placeholder="Minimum 6 characters" />
                   <Input label="Confirm New Password" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required minLength={6} />
                 </div>

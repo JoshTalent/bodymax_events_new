@@ -250,7 +250,7 @@ export function ProBoxerFields({ form, setForm, compact = false }) {
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Input label="Full Name *" value={form.fullName} onChange={set('fullName')} required />
         <Input label="Ring Name" value={form.ringName} onChange={set('ringName')} placeholder="e.g. The Silverback" />
         <Input label="Nickname" value={form.nickname} onChange={set('nickname')} placeholder='e.g. "The Showstopper"' />
@@ -313,7 +313,7 @@ export function ProBoxerFields({ form, setForm, compact = false }) {
           )}
         </div>
         {!compact && (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input label="Pro Debut" type="date" value={form.debutDate} onChange={set('debutDate')} />
             <Input label="Titles (comma separated)" value={form.titlesText} onChange={set('titlesText')} placeholder="e.g. WBC Welterweight, ABC Championship" />
           </div>
@@ -323,7 +323,7 @@ export function ProBoxerFields({ form, setForm, compact = false }) {
       {!compact && (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Rankings</p>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Input label="WBC" value={form.wbc} onChange={set('wbc')} placeholder="e.g. #3" />
             <Input label="WBA" value={form.wba} onChange={set('wba')} placeholder="e.g. #1" />
             <Input label="IBF" value={form.ibf} onChange={set('ibf')} placeholder="e.g. #2" />
@@ -335,7 +335,7 @@ export function ProBoxerFields({ form, setForm, compact = false }) {
 
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
         <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Team & Business</p>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Input label="Promotion / Company" value={form.promoterCompany} onChange={set('promoterCompany')} placeholder="e.g. Bodymax Promotions" />
           <Input label="Manager" value={form.managerName} onChange={set('managerName')} placeholder="Manager name" />
           <Input label="Head Trainer" value={form.trainerName} onChange={set('trainerName')} placeholder="Head trainer" />
@@ -349,7 +349,7 @@ export function ProBoxerFields({ form, setForm, compact = false }) {
       </div>
 
       {!compact && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
             <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Licence</p>
             <div className="grid gap-3">
@@ -402,7 +402,7 @@ export function ProBoxerFields({ form, setForm, compact = false }) {
       {!compact && (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Socials & Emergency Contact</p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Input label="Instagram" value={form.instagram} onChange={set('instagram')} placeholder="@handle" />
             <Input label="X / Twitter" value={form.x} onChange={set('x')} placeholder="@handle" />
             <Input label="Facebook" value={form.facebook} onChange={set('facebook')} placeholder="@page" />
@@ -417,7 +417,7 @@ export function ProBoxerFields({ form, setForm, compact = false }) {
       {!compact && (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Amateur Background</p>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Textarea label="Amateur Record" value={form.amateurRecord} onChange={set('amateurRecord')} rows={2} />
             <Textarea label="Achievements" value={form.amateurAchievements} onChange={set('amateurAchievements')} rows={2} />
             <Textarea label="Olympics" value={form.olympics} onChange={set('olympics')} rows={2} />
