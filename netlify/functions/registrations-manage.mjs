@@ -44,7 +44,8 @@ export default async (event) => {
     if (action === 'approve') {
       const st = nextStatus('approve', reg)
       reg.status = st.status
-      if (feedback) reg.promoterFeedback = feedback
+      // An old correction note no longer applies once the entry is approved.
+      reg.promoterFeedback = feedback || st.promoterFeedback
       await reg.save()
       return success({ registration: reg })
     }

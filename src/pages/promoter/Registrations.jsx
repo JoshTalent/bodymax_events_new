@@ -1,62 +1,85 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../utils/api.js'
-import { getQueryData, refetchQuery } from '../../utils/queryCache.js'
+import { enqueue, useSaving } from '../../utils/actionQueue.js'
+import { useQuery } from '../../utils/queryCache.js'
+import { cn } from '../../utils/cn.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useToast } from '../../context/ToastContext.jsx'
+import { BoxerAvatar } from '../../components/BoxerAvatar.jsx'
 import { Button } from '../../components/Button.jsx'
-import { Card } from '../../components/Card.jsx'
-import { Loading, Empty, Spinner } from '../../components/Loading.jsx'
-import { StatusBadge } from '../../components/Badge.jsx'
+import { RadialProgress } from '../../components/Charts.jsx'
+import { HeroBackdrop, Shimmer, SyncIndicator } from '../../components/Console.jsx'
+import { Select, Textarea } from '../../components/Field.jsx'
+import { Icon } from '../../components/Icons.jsx'
+import { Empty, Spinner } from '../../components/Loading.jsx'
 import { Modal } from '../../components/Modal.jsx'
-import { Textarea, Select } from '../../components/Field.jsx'
-import { PageHeader } from '../../components/PageHeader.jsx'
-import { cn } from '../../utils/cn'
 
-const ROW_PILLS = {
-  pending_approval: { label: 'Pending Approval', cls: 'bg-amber-50 text-amber-700', dot: 'bg-amber-500' },
-  needs_correction: { label: 'Needs Correction', cls: 'bg-rose-50 text-rose-700', dot: 'bg-rose-500' },
-  approved: { label: 'Approved', cls: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },
-  payment_confirmed: { label: 'Payment Confirmed', cls: 'bg-blue-50 text-blue-700', dot: 'bg-blue-500' },
-  eligible: { label: 'Eligible', cls: 'bg-violet-50 text-violet-700', dot: 'bg-violet-500' },
-  withdrawn: { label: 'Withdrawn', cls: 'bg-slate-100 text-slate-600', dot: 'bg-slate-400' },
+const KEY = 'registrations'
+const fetchRegistrations = () => api('/registrations').then((d) => d.registrations)
+const PAGE = 40
+
+const STATUS = {
+  registered: ['Registered', 'blue'],
+  pending_approval: ['Waiting for review', 'amber'],
+  needs_correction: ['Needs correction', 'rose'],
+  approved: ['Approved', 'green'],
+  awaiting_weighin: ['Awaiting weigh-in', 'blue'],
+  weighed: ['Weighed', 'blue'],
+  eligible: ['Eligible', 'green'],
+  completed: ['Completed', 'slate'],
+  not_eligible: ['Not eligible', 'rose'],
+  eliminated: ['Eliminated', 'slate'],
+  withdrawn: ['Withdrawn', 'slate'],
 }
 
-const ACTIONABLE = ['pending_approval', 'needs_correction']
+const TONES = {
+  amber: ['bg-amber-50 text-amber-800 ring-amber-200', 'bg-amber-500'],
+  rose: ['bg-rose-50 text-rose-700 ring-rose-200', 'bg-rose-500'],
+  green: ['bg-emerald-50 text-emerald-700 ring-emerald-200', 'bg-emerald-500'],
+  blue: ['bg-blue-50 text-blue-700 ring-blue-200', 'bg-blue-500'],
+  slate: ['bg-slate-100 text-slate-600 ring-slate-200', 'bg-slate-400'],
+}
 
-const AVATAR_GRADIENTS = [
-  'bg-gradient-to-br from-slate-700 to-slate-900',
-  'bg-gradient-to-br from-blue-600 to-indigo-700',
-  'bg-gradient-to-br from-emerald-600 to-teal-700',
-  'bg-gradient-to-br from-amber-500 to-orange-600',
-  'bg-gradient-to-br from-rose-500 to-pink-600',
-  'bg-gradient-to-br from-violet-600 to-purple-700',
+const GROUPS = [
+  { id: 'all', label: 'All' },
+  { id: 'waiting', label: 'To review' },
+  { id: 'fix', label: 'Needs correction' },
+  { id: 'accepted', label: 'Accepted' },
+  { id: 'out', label: 'Out' },
 ]
 
-function initials(name = '') {
-  return (
-    name
-      .split(' ')
-      .map((w) => w[0])
-      .slice(0, 2)
-      .join('')
-      .toUpperCase() || '?'
-  )
+const groupOf = (status) => {
+  if (status === 'pending_approval') return 'waiting'
+  if (status === 'needs_correction') return 'fix'
+  return ['withdrawn', 'not_eligible', 'eliminated'].includes(status) ? 'out' : 'accepted'
 }
 
-function avatarGradient(name = '') {
-  let h = 0
-  for (const c of name) h = (h + c.charCodeAt(0)) % 997
-  return AVATAR_GRADIENTS[h % AVATAR_GRADIENTS.length]
+const canReview = (r) => ['pending_approval', 'needs_correction'].includes(r.status)
+
+const REVIEW = {
+  approve: { status: 'approved', title: 'Approve this entry?', button: 'Approve', done: 'approved' },
+  needs_correction: { status: 'needs_correction', title: 'Ask for a correction?', button: 'Request fix', done: 'marked for correction' },
+  reject: { status: 'withdrawn', title: 'Reject this entry?', button: 'Reject entry', done: 'rejected' },
 }
 
-function fmtDate(iso) {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const NO_FILTERS = { event: 'all', weight: 'all', age: 'all', gender: 'all', bouts: 'all' }
+
+const nameOf = (r) => r.boxerId?.fullName || 'Boxer'
+const clubOf = (r) => r.clubName || r.clubId?.name || r.boxerId?.clubName || 'No club'
+const boutsOf = (r) => r.numberOfBouts ?? 1
+const genderOf = (r) => ({ M: 'Male', F: 'Female' })[r.category?.gender] || r.category?.gender || ''
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set')
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+// "Flyweight · 48–51 kg" -> the class name and its limits.
+const classOf = (r) => {
+  const [name, ...range] = String(r.category?.weight || '').split(/\s*·\s*/)
+  return { name, range: range.join(' · ') }
 }
 
-function fmtDateShort(iso) {
-  if (!iso) return ''
-  return new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+const csvEscape = (v) => {
+  const s = v == null ? '' : String(v)
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
 function thankYouMessage(r) {
@@ -95,739 +118,614 @@ function waUrl(r) {
   return `https://wa.me/${number}?text=${encodeURIComponent(thankYouMessage(r))}`
 }
 
-function StatusPill({ status }) {
-  const cfg = ROW_PILLS[status]
-  if (!cfg) return <StatusBadge status={status} />
+function WhatsAppIcon({ className }) {
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold', cfg.cls)}>
-      <span className={cn('h-1.5 w-1.5 rounded-full', cfg.dot)} />
-      {cfg.label}
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12.04 2a9.9 9.9 0 00-8.5 14.94L2 22l5.2-1.5a9.9 9.9 0 004.84 1.24h.01A9.9 9.9 0 1012.04 2zm5.8 14.06c-.25.7-1.44 1.34-2 1.4-.52.06-1.16.09-1.87-.12-1.87-.6-3.81-2.95-4.34-3.52-.53-.57-1.77-2.05-1.77-3.91 0-1.86.97-2.78 1.32-3.16.35-.37.76-.46 1.01-.46.25 0 .51 0 .73.01.23.01.56-.09.85.65.32.83 1.09 2.87 1.13 3.08.05.21.08.45-.04.71-.11.26-.17.42-.33.65-.17.22-.36.5-.5.67-.17.17-.35.35-.15.7.2.34.88 1.45 1.9 2.35 1.3 1.16 1.78 1.37 2.05 1.45.25.08.4.07.55-.04.16-.12.63-.74.8-1 .17-.25.34-.21.57-.13.25.08 1.53.72 1.79.85.26.13.43.2.5.3.06.1.06.6-.19 1.29z" />
+    </svg>
+  )
+}
+
+function StatusPill({ status }) {
+  const [label, tone] = STATUS[status] || [status, 'slate']
+  const [pill, dot] = TONES[tone]
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ring-inset', pill)}>
+      <span className={cn('h-1.5 w-1.5 rounded-full', dot)} />
+      {label}
     </span>
   )
 }
 
-function Icon({ name, className }) {
-  const common = { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }
-  switch (name) {
-    case 'layers':
-      return (
-        <svg {...common} strokeWidth={1.6}>
-          <path d="M12 2l8.5 4.5L12 11 3.5 6.5 12 2z" />
-          <path d="M3.5 11.5L12 16l8.5-4.5" />
-          <path d="M3.5 16.5L12 21l8.5-4.5" />
-        </svg>
-      )
-    case 'clock':
-      return (
-        <svg {...common}>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 7v5l3 2" />
-        </svg>
-      )
-    case 'check':
-      return (
-        <svg {...common}>
-          <path d="M9 12.5l2.2 2.2L15.5 10" />
-          <circle cx="12" cy="12" r="9" />
-        </svg>
-      )
-    case 'alert':
-      return (
-        <svg {...common}>
-          <path d="M12 9v4" />
-          <path d="M12 16.5h.01" />
-          <path d="M10.3 3.5L2.6 17.5a2 2 0 001.75 3h15.3a2 2 0 001.75-3L13.7 3.5a2 2 0 00-3.4 0z" />
-        </svg>
-      )
-    case 'search':
-      return (
-        <svg {...common}>
-          <circle cx="11" cy="11" r="7" />
-          <path d="M21 21l-4.3-4.3" />
-        </svg>
-      )
-    case 'download':
-      return (
-        <svg {...common}>
-          <path d="M12 3v12" />
-          <path d="M7 10l5 5 5-5" />
-          <path d="M4 21h16" />
-        </svg>
-      )
-    case 'refresh':
-      return (
-        <svg {...common}>
-          <path d="M20 11a8 8 0 10-2.3 5.7" />
-          <path d="M20 4v7h-7" />
-        </svg>
-      )
-    case 'chevron':
-      return (
-        <svg {...common}>
-          <path d="M6 9l6 6 6-6" />
-        </svg>
-      )
-    case 'whatsapp':
-      return (
-        <svg {...common} fill="currentColor" stroke="none">
-          <path d="M12.04 2a9.9 9.9 0 00-8.5 14.94L2 22l5.2-1.5a9.9 9.9 0 004.84 1.24h.01A9.9 9.9 0 1012.04 2zm5.8 14.06c-.25.7-1.44 1.34-2 1.4-.52.06-1.16.09-1.87-.12-1.87-.6-3.81-2.95-4.34-3.52-.53-.57-1.77-2.05-1.77-3.91 0-1.86.97-2.78 1.32-3.16.35-.37.76-.46 1.01-.46.25 0 .51 0 .73.01.23.01.56-.09.85.65.32.83 1.09 2.87 1.13 3.08.05.21.08.45-.04.71-.11.26-.17.42-.33.65-.17.22-.36.5-.5.67-.17.17-.35.35-.15.7.2.34.88 1.45 1.9 2.35 1.3 1.16 1.78 1.37 2.05 1.45.25.08.4.07.55-.04.16-.12.63-.74.8-1 .17-.25.34-.21.57-.13.25.08 1.53.72 1.79.85.26.13.43.2.5.3.06.1.06.6-.19 1.29z" />
-        </svg>
-      )
-    case 'mail':
-      return (
-        <svg {...common}>
-          <path d="M3 6.5a2 2 0 012-2h14a2 2 0 012 2v11a2 2 0 01-2 2H5a2 2 0 01-2-2v-11z" />
-          <path d="M3.5 7l7 5.5 7-5.5" />
-        </svg>
-      )
-    case 'trash':
-      return (
-        <svg {...common}>
-          <path d="M4 7h16" />
-          <path d="M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2" />
-          <path d="M6 7l1 13a1 1 0 001 1h8a1 1 0 001-1l1-13" />
-          <path d="M10 11v6M14 11v6" />
-        </svg>
-      )
-    case 'calendar':
-      return (
-        <svg {...common}>
-          <path d="M4 6a2 2 0 012-2h12a2 2 0 012 2v13a2 2 0 01-2 2H6a2 2 0 01-2-2V6z" />
-          <path d="M8 3v4M16 3v4M4 10h16" />
-        </svg>
-      )
-    case 'flag':
-      return (
-        <svg {...common}>
-          <path d="M5 21V4" />
-          <path d="M5 4h13l-2.5 4L18 12H5" />
-        </svg>
-      )
-    case 'x':
-      return (
-        <svg {...common}>
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      )
-    default:
-      return null
-  }
+function WeightClass({ r }) {
+  const { name, range } = classOf(r)
+  if (!name) return <span className="text-xs font-semibold text-amber-700">No class set</span>
+  return (
+    <span className="block min-w-0">
+      <span className="block text-xs font-bold text-slate-800">{name}</span>
+      {range && <span className="block text-xs font-semibold text-slate-500 tabular-nums">{range}</span>}
+    </span>
+  )
 }
 
-const normGender = (g) => {
-  if (g === 'M') return 'Male'
-  if (g === 'F') return 'Female'
-  if (g === 'Mixed') return 'Mixed'
-  return g || ''
+const detailsOf = (r) => [r.category?.age, genderOf(r), plural(boutsOf(r), 'bout')].filter(Boolean).join(' · ')
+
+function RowActions({ r, isPromoter, onReview, onOpen, className }) {
+  const review = isPromoter && canReview(r)
+  return (
+    <div className={cn('flex items-center gap-1.5', className)}>
+      {review && <Button size="sm" onClick={() => onReview(r, 'approve')}>Approve</Button>}
+      {review && r.status !== 'needs_correction' && (
+        <Button size="sm" variant="secondary" onClick={() => onReview(r, 'needs_correction')}>Request fix</Button>
+      )}
+      <Button size="sm" variant="secondary" onClick={() => onOpen(r)} aria-label={`Details of ${nameOf(r)}`}>Details</Button>
+    </div>
+  )
 }
 
-const categoryLabel = (r) => {
-  const parts = []
-  if (r.category?.age) parts.push(r.category.age)
-  if (r.category?.weight) parts.push(r.category.weight)
-  if (r.category?.gender) parts.push(r.category.gender === 'Mixed' ? 'Mixed' : r.category.gender)
-  return parts
+function ClubHeading({ club, entries }) {
+  const waiting = entries.filter((r) => r.status === 'pending_approval').length
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <h2 className="break-words text-sm font-black text-slate-900">{club}</h2>
+      <span className="text-xs font-semibold text-slate-500">{plural(entries.length, 'entry', 'entries')}</span>
+      {waiting > 0 && <span className="text-xs font-bold text-amber-700">{waiting} to review</span>}
+    </div>
+  )
 }
 
-const csvEscape = (v) => {
-  const s = v == null ? '' : String(v)
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+function EntryCards({ items, showClub, ...actions }) {
+  return (
+    <ul className="grid gap-px bg-slate-100 md:grid-cols-2 xl:hidden">
+      {items.map((r) => (
+        <li key={r._id} className="flex flex-col bg-white p-4 last:md:odd:col-span-2">
+          <div className="flex items-start gap-3">
+            <BoxerAvatar name={nameOf(r)} photo={r.boxerId?.photoUrl} />
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-sm font-bold text-slate-900">{nameOf(r)}</p>
+              {showClub && <p className="break-words text-xs text-slate-500">{clubOf(r)}</p>}
+              <div className="mt-1.5"><StatusPill status={r.status} /></div>
+            </div>
+          </div>
+          <dl className="mt-3 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3">
+            <div className="min-w-0">
+              <dt className="mb-0.5 text-[11px] font-semibold text-slate-500">Weight class</dt>
+              <dd><WeightClass r={r} /></dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="mb-0.5 text-[11px] font-semibold text-slate-500">Event</dt>
+              <dd className="break-words text-xs font-bold text-slate-800">{r.eventId?.name || 'No event'}</dd>
+            </div>
+            <div className="col-span-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-slate-600">
+              <span>{detailsOf(r)}</span>
+              <span>Entered {fmtDate(r.createdAt)}</span>
+            </div>
+          </dl>
+          {r.promoterFeedback && <p className="mt-2 break-words text-xs text-slate-600"><strong>Note:</strong> {r.promoterFeedback}</p>}
+          <RowActions r={r} {...actions} className="mt-auto pt-3 [&>button]:flex-1" />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function EntryTable({ items, showClub, ...actions }) {
+  return (
+    <div className="hidden overflow-x-auto xl:block">
+      <table className="w-full table-fixed text-left text-sm">
+        <thead>
+          <tr className="border-b border-slate-100 bg-slate-50/70 text-xs text-slate-500">
+            <th className="w-[24%] px-4 py-3 font-bold">Boxer</th>
+            <th className="px-3 py-3 font-bold">Event</th>
+            <th className="px-3 py-3 font-bold">Weight class</th>
+            <th className="w-[172px] px-3 py-3 font-bold">Status</th>
+            <th className="w-[290px] px-4 py-3 text-right font-bold">Action</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {items.map((r) => (
+            <tr key={r._id} className="transition hover:bg-slate-50/70">
+              <td className="px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <BoxerAvatar name={nameOf(r)} photo={r.boxerId?.photoUrl} className="h-10 w-10" />
+                  <span className="min-w-0">
+                    <span className="block break-words font-bold text-slate-900">{nameOf(r)}</span>
+                    {showClub && <span className="block break-words text-xs text-slate-500">{clubOf(r)}</span>}
+                  </span>
+                </div>
+              </td>
+              <td className="px-3 py-3">
+                <span className="block break-words text-xs font-bold text-slate-800">{r.eventId?.name || 'No event'}</span>
+                <span className="block text-xs text-slate-500">Entered {fmtDate(r.createdAt)}</span>
+              </td>
+              <td className="px-3 py-3">
+                <WeightClass r={r} />
+                <span className="block text-xs text-slate-500">{detailsOf(r)}</span>
+              </td>
+              <td className="px-3 py-3">
+                <StatusPill status={r.status} />
+                {r.promoterFeedback && <span className="mt-1 line-clamp-2 break-words text-xs text-slate-500">{r.promoterFeedback}</span>}
+              </td>
+              <td className="px-4 py-3"><RowActions r={r} {...actions} className="justify-end" /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function DetailsModal({ r, isPromoter, onClose, onReview, onDelete, onEmail, emailing }) {
+  if (!r) return null
+  const { name, range } = classOf(r)
+  const kg = r.weighIn?.officialWeightKg
+  const facts = [
+    ['Event', r.eventId?.name || 'No event'],
+    ['Event date', fmtDate(r.eventId?.eventDate)],
+    ['Weight class', [name, range].filter(Boolean).join(', ') || 'Not set'],
+    ['Recorded weight', kg ? `${kg} kg` : 'Not weighed yet'],
+    ['Age group', r.category?.age || 'Not set'],
+    ['Gender', genderOf(r) || 'Not set'],
+    ['Bouts', String(boutsOf(r))],
+    ['Entered on', fmtDate(r.createdAt)],
+  ]
+  const contact = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold transition disabled:opacity-60'
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Entry details"
+      footer={isPromoter && canReview(r) ? (
+        <>
+          <Button variant="secondary" className="!text-rose-700" onClick={() => onReview(r, 'reject')}>Reject</Button>
+          <Button variant="secondary" onClick={() => onReview(r, 'needs_correction')}>Request fix</Button>
+          <Button onClick={() => onReview(r, 'approve')}>Approve</Button>
+        </>
+      ) : null}
+    >
+      <div className="flex items-start gap-3">
+        <BoxerAvatar name={nameOf(r)} photo={r.boxerId?.photoUrl} className="h-14 w-14" />
+        <div className="min-w-0 flex-1">
+          <p className="break-words text-lg font-black leading-tight text-slate-900">{nameOf(r)}</p>
+          <p className="break-words text-sm text-slate-600">{clubOf(r)}</p>
+          <div className="mt-2"><StatusPill status={r.status} /></div>
+        </div>
+      </div>
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-slate-50 p-4">
+        {facts.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-xs font-semibold text-slate-500">{label}</dt>
+            <dd className="break-words text-sm font-bold text-slate-900">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {r.promoterFeedback && (
+        <p className="mt-3 break-words rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><strong>Note:</strong> {r.promoterFeedback}</p>
+      )}
+      <h4 className="mt-5 text-sm font-bold text-slate-900">Contact the club</h4>
+      {r.whatsapp || r.email ? (
+        <>
+          <p className="mt-0.5 break-words text-sm text-slate-600">
+            {r.whatsapp && <a className="font-semibold hover:underline" href={`tel:+${waNumber(r.whatsapp)}`}>+{waNumber(r.whatsapp)}</a>}
+            {r.whatsapp && r.email && ' · '}
+            {r.email && <a className="font-semibold hover:underline" href={`mailto:${r.email}`}>{r.email}</a>}
+          </p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {waUrl(r) && (
+              <a href={waUrl(r)} target="_blank" rel="noreferrer" className={cn(contact, 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100')}>
+                <WhatsAppIcon className="h-4 w-4" />
+                WhatsApp
+              </a>
+            )}
+            {r.email && (
+              <button type="button" onClick={() => onEmail(r)} disabled={emailing} className={cn(contact, 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50')}>
+                {emailing ? <Spinner className="h-4 w-4" /> : <Icon name="mail" className="h-4 w-4" />}
+                Send thank-you email
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="mt-0.5 text-sm text-slate-500">No phone number or email was given.</p>
+      )}
+      {isPromoter && r.boxerId && (
+        <button type="button" onClick={() => onDelete(r.boxerId)} className="mt-5 inline-flex min-h-11 items-center text-sm font-bold text-rose-700 hover:underline">
+          Delete this boxer permanently
+        </button>
+      )}
+    </Modal>
+  )
 }
 
 export default function Registrations() {
   const { user } = useAuth()
   const { toast } = useToast()
-  const [regs, setRegs] = useState(() => getQueryData('registrations') ?? null)
-  const [eventFilter, setEventFilter] = useState('all')
-  const [weightFilter, setWeightFilter] = useState('all')
-  const [categoryFilter, setCategoryFilter] = useState('all')
-  const [genderFilter, setGenderFilter] = useState('all')
-  const [boutsFilter, setBoutsFilter] = useState('all')
+  const { data, error, refreshing, updatedAt, refresh, mutate } = useQuery(KEY, fetchRegistrations)
+  const saving = useSaving(KEY)
+  const [group, setGroup] = useState('all')
+  const [filters, setFilters] = useState(NO_FILTERS)
+  const [moreFilters, setMoreFilters] = useState(false)
   const [search, setSearch] = useState('')
-  const [expanded, setExpanded] = useState(null)
-  const [busyLoad, setBusyLoad] = useState(false)
-  const [actionReg, setActionReg] = useState(null)
-  const [action, setAction] = useState('')
-  const [feedback, setFeedback] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [byClub, setByClub] = useState(false)
+  const [limit, setLimit] = useState(PAGE)
+  const [openId, setOpenId] = useState(null)
+  const [review, setReview] = useState(null) // { reg, action }
+  const [note, setNote] = useState('')
   const [deleteBoxer, setDeleteBoxer] = useState(null)
-  const [busyDelete, setBusyDelete] = useState(false)
-  const [sendingEmail, setSendingEmail] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const [emailing, setEmailing] = useState(null)
+  const listRef = useRef(null)
+  const query = useDeferredValue(search.trim().toLowerCase())
 
-  const load = () => {
-    setBusyLoad(true)
-    refetchQuery('registrations', () => api('/registrations').then((d) => d.registrations))
-      .then(setRegs)
-      .catch(() => {})
-      .finally(() => setBusyLoad(false))
-  }
-  useEffect(load, [])
+  const isPromoter = user?.role === 'promoter'
+  const regs = useMemo(() => data || [], [data])
 
   useEffect(() => {
     api('/registrations/seen', { method: 'POST' })
-      .then(() => {
-        window.dispatchEvent(new Event('registrations-seen'))
-      })
+      .then(() => window.dispatchEvent(new Event('registrations-seen')))
       .catch(() => {})
   }, [])
 
-  const isPromoter = user?.role === 'promoter'
+  // A new filter starts from the top of the list again.
+  useEffect(() => setLimit(PAGE), [group, filters, query, byClub])
 
-  const total = regs ? regs.length : 0
-
-  const summary = useMemo(() => {
-    const list = regs || []
+  const options = useMemo(() => {
+    const unique = (pick) => [...new Set(regs.map(pick).filter((v) => v !== '' && v != null))]
+    const kg = (label) => Number(label.match(/\d+(\.\d+)?/)?.[0] ?? 999)
     return {
-      total: list.length,
-      pending: list.filter((r) => ACTIONABLE.includes(r.status)).length,
-      eligible: list.filter((r) => ['eligible', 'completed'].includes(r.status)).length,
-      weighed: list.filter((r) => r.weighIn?.status === 'successful').length,
+      events: [...new Map(regs.filter((r) => r.eventId).map((r) => [r.eventId._id, r.eventId.name || 'Event']))].sort((a, b) => a[1].localeCompare(b[1])),
+      weights: unique((r) => r.category?.weight).sort((a, b) => kg(a) - kg(b) || a.localeCompare(b)),
+      ages: unique((r) => r.category?.age).sort((a, b) => a.localeCompare(b)),
+      genders: unique(genderOf),
+      bouts: unique(boutsOf).sort((a, b) => a - b),
     }
   }, [regs])
 
-  const eventOptions = useMemo(() => {
+  // Everything except the status buttons, so their counts match the list.
+  const matching = useMemo(() => regs.filter((r) =>
+    (filters.event === 'all' || r.eventId?._id === filters.event) &&
+    (filters.weight === 'all' || r.category?.weight === filters.weight) &&
+    (filters.age === 'all' || r.category?.age === filters.age) &&
+    (filters.gender === 'all' || genderOf(r) === filters.gender) &&
+    (filters.bouts === 'all' || boutsOf(r) === Number(filters.bouts)) &&
+    (!query || [nameOf(r), clubOf(r), r.eventId?.name || ''].some((t) => t.toLowerCase().includes(query)))
+  ), [regs, filters, query])
+
+  const counts = useMemo(() => {
+    const out = { all: matching.length, waiting: 0, fix: 0, accepted: 0, out: 0 }
+    for (const r of matching) out[groupOf(r.status)] += 1
+    return out
+  }, [matching])
+
+  const listed = useMemo(() => {
+    const list = group === 'all' ? matching : matching.filter((r) => groupOf(r.status) === group)
+    return byClub ? [...list].sort((a, b) => clubOf(a).localeCompare(clubOf(b)) || nameOf(a).localeCompare(nameOf(b))) : list
+  }, [matching, group, byClub])
+
+  const shown = listed.slice(0, limit)
+  const clubGroups = useMemo(() => {
+    if (!byClub) return []
     const map = new Map()
-    for (const r of regs || []) {
-      const id = r.eventId?._id
-      if (id) map.set(id, r.eventId.name || 'Event')
+    listed.forEach((r, i) => {
+      const g = map.get(clubOf(r)) || { club: clubOf(r), entries: [], shown: [] }
+      g.entries.push(r)
+      if (i < limit) g.shown.push(r)
+      map.set(g.club, g)
+    })
+    return [...map.values()].filter((g) => g.shown.length)
+  }, [listed, byClub, limit])
+
+  const totals = useMemo(() => {
+    const waiting = regs.filter((r) => r.status === 'pending_approval').length
+    return {
+      waiting,
+      accepted: regs.filter((r) => groupOf(r.status) === 'accepted').length,
+      clubs: new Set(regs.map(clubOf)).size,
+      pct: regs.length ? ((regs.length - waiting) / regs.length) * 100 : 0,
     }
-    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]))
   }, [regs])
 
-  const weightOptions = useMemo(() => {
-    const s = new Set()
-    for (const r of regs || []) {
-      const w = r.category?.weight
-      if (w != null && w !== '') s.add(String(w))
-    }
-    return [...s].sort((a, b) => Number(b) - Number(a) || a.localeCompare(b))
-  }, [regs])
-
-  const categoryOptions = useMemo(() => {
-    const s = new Set()
-    for (const r of regs || []) {
-      const a = r.category?.age
-      if (a != null && a !== '') s.add(String(a))
-    }
-    return [...s].sort((a, b) => a.localeCompare(b))
-  }, [regs])
-
-  const genderOptions = useMemo(() => {
-    const s = new Set()
-    for (const r of regs || []) {
-      const g = normGender(r.category?.gender)
-      if (g) s.add(g)
-    }
-    return [...s]
-  }, [regs])
-
-  const boutsOptions = useMemo(() => {
-    const s = new Set()
-    for (const r of regs || []) s.add(r.numberOfBouts ?? 1)
-    return [...s].sort((a, b) => a - b)
-  }, [regs])
-
-  const filtered = useMemo(() => {
-    let list = regs || []
-    if (eventFilter !== 'all') list = list.filter((r) => r.eventId?._id === eventFilter)
-    if (weightFilter !== 'all') list = list.filter((r) => String(r.category?.weight) === weightFilter)
-    if (categoryFilter !== 'all') list = list.filter((r) => String(r.category?.age) === categoryFilter)
-    if (genderFilter !== 'all') list = list.filter((r) => normGender(r.category?.gender) === genderFilter)
-    if (boutsFilter !== 'all') list = list.filter((r) => (r.numberOfBouts ?? 1) === Number(boutsFilter))
-    const q = search.trim().toLowerCase()
-    if (q) {
-      list = list.filter(
-        (r) =>
-          (r.boxerId?.fullName || '').toLowerCase().includes(q) ||
-          (r.clubName || r.clubId?.name || '').toLowerCase().includes(q) ||
-          (r.eventId?.name || '').toLowerCase().includes(q)
-      )
-    }
-    return list
-  }, [regs, eventFilter, weightFilter, categoryFilter, genderFilter, boutsFilter, search])
-
-  const clearFilters = () => {
-    setEventFilter('all')
-    setWeightFilter('all')
-    setCategoryFilter('all')
-    setGenderFilter('all')
-    setBoutsFilter('all')
+  const setFilter = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }))
+  const extraCount = ['weight', 'age', 'gender', 'bouts'].filter((k) => filters[k] !== 'all').length
+  const filtered = extraCount > 0 || filters.event !== 'all' || !!search.trim() || group !== 'all'
+  const clearAll = () => {
+    setFilters(NO_FILTERS)
     setSearch('')
+    setGroup('all')
   }
 
-  const hasActiveFilters =
-    eventFilter !== 'all' || weightFilter !== 'all' || categoryFilter !== 'all' || genderFilter !== 'all' || boutsFilter !== 'all' || search.trim() !== ''
+  const showWaiting = () => {
+    clearAll()
+    setGroup('waiting')
+    listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
-  const runAction = async () => {
-    setBusy(true)
-    try {
-      await api(`/registrations/manage?id=${actionReg._id}`, { method: 'POST', body: { action, feedback } })
-      toast('Updated')
-      setActionReg(null)
-      setFeedback('')
-      load()
-    } catch (err) {
-      toast(err.message, 'error')
-    } finally {
-      setBusy(false)
-    }
+  const startReview = (reg, action) => {
+    setOpenId(null)
+    setNote('')
+    setReview({ reg, action })
+  }
+
+  // Shown at once and saved in the background; loaded again if saving fails.
+  const confirmReview = () => {
+    const { reg, action } = review
+    const feedback = note.trim()
+    const { status, done } = REVIEW[action]
+    const promoterFeedback = feedback || (action === 'approve' ? '' : reg.promoterFeedback)
+    mutate((list) => list?.map((r) => (r._id === reg._id ? { ...r, status, promoterFeedback } : r)))
+    setReview(null)
+    enqueue(KEY, fetchRegistrations, {
+      run: () => api(`/registrations/manage?id=${reg._id}`, { method: 'POST', body: { action, feedback } }),
+      reload: true,
+    })
+      .then(() => toast(`${nameOf(reg)} ${done}`))
+      .catch((err) => toast(err.message, 'error'))
   }
 
   const confirmDelete = async () => {
-    setBusyDelete(true)
+    setDeleting(true)
     try {
       await api(`/boxers?id=${deleteBoxer._id}`, { method: 'DELETE' })
-      toast(`Boxer "${deleteBoxer.fullName}" removed permanently`)
+      mutate((list) => list?.filter((r) => r.boxerId?._id !== deleteBoxer._id))
+      toast(`${deleteBoxer.fullName} deleted`)
       setDeleteBoxer(null)
-      load()
+      refresh().catch(() => {})
     } catch (err) {
       toast(err.message, 'error')
     } finally {
-      setBusyDelete(false)
+      setDeleting(false)
     }
   }
 
   const sendEmail = async (r) => {
-    setSendingEmail(r._id)
+    setEmailing(r._id)
     try {
       await api('/registrations/email', { method: 'POST', body: { id: r._id } })
       toast(`Email sent to ${r.email}`)
     } catch (err) {
       toast(err.message, 'error')
     } finally {
-      setSendingEmail(null)
+      setEmailing(null)
     }
   }
 
   const exportCsv = () => {
-    const headers = ['Boxer', 'Club', 'Event', 'Event Date', 'Category', 'Bouts', 'Status', 'WhatsApp', 'Email', 'Registered On', 'Feedback']
-    const rows = filtered.map((r) => [
-      r.boxerId?.fullName || '',
-      r.clubName || r.clubId?.name || '',
-      r.eventId?.name || '',
-      rsolveDate(r.eventId?.eventDate),
-      categoryLabel(r).join(' / '),
-      r.numberOfBouts ?? 1,
-      ROW_PILLS[r.status]?.label || r.status,
-      r.whatsapp || '',
-      r.email || '',
-      fmtDate(r.createdAt),
-      r.promoterFeedback || '',
+    const headers = ['Boxer', 'Club', 'Event', 'Event date', 'Weight class', 'Age group', 'Gender', 'Bouts', 'Status', 'WhatsApp', 'Email', 'Entered on', 'Note']
+    const rows = listed.map((r) => [
+      nameOf(r), clubOf(r), r.eventId?.name, fmtDate(r.eventId?.eventDate), r.category?.weight, r.category?.age, genderOf(r),
+      boutsOf(r), STATUS[r.status]?.[0] || r.status, r.whatsapp, r.email, fmtDate(r.createdAt), r.promoterFeedback,
     ])
     const csv = [headers, ...rows].map((row) => row.map(csvEscape).join(',')).join('\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
+    // The leading mark makes Excel read accents and dashes correctly.
+    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' }))
     const a = document.createElement('a')
     a.href = url
     a.download = `registrations-${new Date().toISOString().slice(0, 10)}.csv`
     a.click()
     URL.revokeObjectURL(url)
-    toast(`${rows.length} rows exported`)
+    toast(`${plural(rows.length, 'entry', 'entries')} exported`)
   }
 
-  const actionMeta = {
-    approve: { title: 'Approve this registration?', icon: 'check', box: 'bg-emerald-50 text-emerald-700' },
-    needs_correction: { title: 'Request corrections?', icon: 'alert', box: 'bg-amber-50 text-amber-700' },
-    reject: { title: 'Reject this registration?', icon: 'x', box: 'bg-rose-50 text-rose-700' },
+  if (!data) {
+    if (error) {
+      return (
+        <div className="rounded-2xl border border-slate-200/80 bg-white">
+          <Empty title="Could not load the registrations" message={error.message} action={<Button onClick={() => refresh().catch(() => {})}>Try again</Button>} />
+        </div>
+      )
+    }
+    return (
+      <div className="space-y-4" aria-busy="true" aria-label="Loading registrations">
+        <Shimmer className="h-64 !rounded-2xl" />
+        <Shimmer className="h-32 !rounded-2xl" />
+        {[0, 1, 2].map((i) => <Shimmer key={i} className="h-28 !rounded-2xl" />)}
+      </div>
+    )
   }
 
-  const rsolveDate = (iso) => {
-    if (!iso) return 'Date TBD'
-    return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-  }
+  const rowProps = { isPromoter, onReview: startReview, onOpen: (r) => setOpenId(r._id) }
+  const selectClass = 'h-11 sm:h-10'
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Operations"
-        title="Registrations"
-        description="Review boxer entries, follow up with clubs and keep every event on track."
-        actions={
-          isPromoter ? (
-            <>
-              <Button size="sm" variant="secondary" onClick={exportCsv} disabled={filtered.length === 0}>
-                <Icon name="download" className="h-3.5 w-3.5" />
-                Export CSV
-              </Button>
-              <Button size="sm" variant="secondary" onClick={load} disabled={busyLoad}>
-                {busyLoad ? <Spinner className="h-3.5 w-3.5" /> : <Icon name="refresh" className="h-3.5 w-3.5" />}
-                {busyLoad ? 'Refreshing…' : 'Refresh'}
-              </Button>
-            </>
-          ) : null
-        }
-      />
-
-      <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {[
-          { label: 'Total entries', value: summary.total, icon: 'layers', tone: 'bg-brand-50 text-brand-600' },
-          { label: 'Need review', value: summary.pending, icon: 'alert', tone: 'bg-amber-50 text-amber-600' },
-          { label: 'Eligible', value: summary.eligible, icon: 'check', tone: 'bg-emerald-50 text-emerald-600' },
-          { label: 'Weighed in', value: summary.weighed, icon: 'flag', tone: 'bg-violet-50 text-violet-600' },
-        ].map((s) => (
-          <div key={s.label} className="animate-rise console-card flex items-center gap-3 p-4">
-            <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', s.tone)}>
-              <Icon name={s.icon} className="h-4 w-4" />
-            </span>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{s.label}</p>
-              <p className="text-xl font-black leading-tight text-slate-900">{regs ? s.value : '—'}</p>
+    <div className="space-y-4">
+      <section className="relative overflow-hidden rounded-2xl bg-slate-950 text-white shadow-lg">
+        <HeroBackdrop />
+        <div className="relative p-5 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-5">
+            <div className="flex min-w-0 items-center gap-4 sm:gap-5">
+              <RadialProgress value={totals.pct} size={84} stroke={8} color="#34d399" dark className="shrink-0" />
+              <div className="min-w-0">
+                <h1 className="text-2xl font-black leading-tight tracking-tight sm:text-3xl">Registrations</h1>
+                <p className="mt-1 text-sm font-bold text-slate-200">
+                  {!regs.length ? 'No entries yet' : totals.waiting ? `${plural(totals.waiting, 'entry', 'entries')} waiting for review` : 'Every entry has been reviewed'}
+                </p>
+                <div className="mt-2">
+                  {saving ? (
+                    <span role="status" className="inline-flex h-8 items-center gap-2 text-xs font-bold text-sky-300">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400" />Saving
+                    </span>
+                  ) : (
+                    <SyncIndicator refreshing={refreshing} updatedAt={updatedAt} onRefresh={() => refresh().catch(() => {})} />
+                  )}
+                </div>
+              </div>
             </div>
+            {isPromoter && (
+              <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+                <Button variant="secondary" onClick={exportCsv} disabled={!listed.length}>
+                  <Icon name="download" className="h-4 w-4" />
+                  Export CSV
+                </Button>
+                <Button onClick={showWaiting} disabled={!totals.waiting}>Review entries</Button>
+              </div>
+            )}
           </div>
-        ))}
-      </div>
-
-      <div className="mb-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-          <div className="col-span-2 min-w-0 lg:col-span-1">
-            <label className="mb-1 block text-sm font-medium text-slate-700">Search</label>
-            <div className="relative">
-              <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Boxer, club or event…"
-                className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
-              />
-              {search && (
-                <button
-                  onClick={() => setSearch('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
-                  aria-label="Clear search"
-                >
-                  <Icon name="x" className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-          <Select label="Event" value={eventFilter} onChange={(e) => setEventFilter(e.target.value)}>
-            <option value="all">All events</option>
-            {eventOptions.map(([id, name]) => (
-              <option key={id} value={id}>{name}</option>
+          <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-white/10 ring-1 ring-white/10 sm:grid-cols-4">
+            {[
+              ['Entries', regs.length, 'text-white'],
+              ['To review', totals.waiting, totals.waiting ? 'text-amber-300' : 'text-white'],
+              ['Accepted', totals.accepted, 'text-emerald-300'],
+              ['Clubs', totals.clubs, 'text-white'],
+            ].map(([label, value, tone]) => (
+              <div key={label} className="bg-slate-950/70 px-4 py-3">
+                <dt className="text-xs font-semibold text-slate-400">{label}</dt>
+                <dd className={cn('mt-0.5 text-2xl font-black tabular-nums', tone)}>{value}</dd>
+              </div>
             ))}
-          </Select>
-          <Select label="Weight" value={weightFilter} onChange={(e) => setWeightFilter(e.target.value)}>
-            <option value="all">All weights</option>
-            {weightOptions.map((w) => (
-              <option key={w} value={w}>{w} kg</option>
-            ))}
-          </Select>
-          <Select label="Category" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-            <option value="all">All categories</option>
-            {categoryOptions.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </Select>
-          <Select label="Gender" value={genderFilter} onChange={(e) => setGenderFilter(e.target.value)}>
-            <option value="all">All genders</option>
-            {genderOptions.map((g) => (
-              <option key={g} value={g}>{g}</option>
-            ))}
-          </Select>
-          <Select label="Bouts" value={boutsFilter} onChange={(e) => setBoutsFilter(e.target.value)}>
-            <option value="all">Any</option>
-            {boutsOptions.map((b) => (
-              <option key={b} value={b}>{b} bout{b > 1 ? 's' : ''}</option>
-            ))}
-          </Select>
+          </dl>
         </div>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-          <p className="text-xs font-medium text-slate-400">
-            Showing <span className="font-bold text-slate-700">{filtered.length}</span> of {total} registration{total === 1 ? '' : 's'}
-          </p>
-          {hasActiveFilters && (
-            <button onClick={clearFilters} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 transition hover:bg-brand-50">
-              <Icon name="x" className="h-3 w-3" />
-              Clear all filters
-            </button>
-          )}
-        </div>
-      </div>
+      </section>
 
-      {!regs ? (
-        <Loading />
-      ) : filtered.length === 0 ? (
-        <Empty
-          title={total === 0 ? 'No registrations yet' : 'No matching registrations'}
-          message={
-            total === 0
-              ? 'Share the registration link to get boxers signed up.'
-              : 'Try adjusting the filters or search term.'
-          }
-        />
+      {regs.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200/80 bg-white">
+          <Empty title="No registrations yet" message="Share an event's registration link with clubs to get boxers signed up." />
+        </div>
       ) : (
-        <Card className="overflow-hidden">
-          <div className="table-fit overflow-x-auto">
-            <table className="phone-cards w-full min-w-[980px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs uppercase tracking-wider text-slate-500">
-                  <th className="px-5 py-3 font-semibold">Boxer</th>
-                  <th className="px-5 py-3 font-semibold">Club</th>
-                  <th className="px-5 py-3 font-semibold">Event</th>
-                  <th className="px-5 py-3 font-semibold">Category</th>
-                  <th className="px-5 py-3 text-center font-semibold">Bouts</th>
-                  <th className="px-5 py-3 font-semibold">Status</th>
-                  <th className="px-5 py-3 font-semibold">Registered</th>
-                  <th className="px-5 py-3 text-right font-semibold">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filtered.map((r) => {
-                  const canAction = isPromoter && ACTIONABLE.includes(r.status)
-                  const cat = categoryLabel(r)
-                  const isOpen = expanded === r._id
-                  return (
-                    <Fragment key={r._id}>
-                      <tr className={cn('transition-colors group', isOpen ? 'bg-slate-50/70' : 'hover:bg-slate-50/60')}>
-                        <td className="px-5 py-3.5">
-                          <div className="flex items-center gap-3">
-                            <button
-                              onClick={() => setExpanded(isOpen ? null : r._id)}
-                              className="flex h-10 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 lg:h-7 lg:w-7 transition hover:bg-slate-100 hover:text-slate-700"
-                              aria-label="Toggle details"
-                            >
-                              <Icon name="chevron" className={cn('h-4 w-4 transition-transform', isOpen && 'rotate-180')} />
-                            </button>
-                            <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white', avatarGradient(r.boxerId?.fullName))}>
-                              {initials(r.boxerId?.fullName)}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="font-semibold text-slate-900">{r.boxerId?.fullName || 'Boxer'}</p>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
-                                {r.whatsapp && (
-                                  <a
-                                    href={waUrl(r)}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-1 font-medium text-emerald-600 hover:underline"
-                                  >
-                                    <Icon name="whatsapp" className="h-3 w-3" />
-                                    {waNumber(r.whatsapp)}
-                                  </a>
-                                )}
-                                {r.email && (
-                                  <a href={`mailto:${r.email}`} className="inline-flex items-center gap-1 font-medium text-slate-500 hover:underline">
-                                    <Icon name="mail" className="h-3 w-3" />
-                                    <span className="max-w-40 truncate">{r.email}</span>
-                                  </a>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td data-label="Club" className="px-5 py-3.5">
-                          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-                            <Icon name="flag" className="h-3.5 w-3.5 text-slate-400" />
-                            {r.clubName || r.clubId?.name || '—'}
-                          </span>
-                        </td>
-                        <td data-label="Event" className="px-5 py-3.5">
-                          <p className="font-medium text-slate-800">{r.eventId?.name || 'Event'}</p>
-                          <p className="text-xs text-slate-500">{fmtDateShort(r.eventId?.eventDate)}</p>
-                        </td>
-                        <td data-label="Category" className="px-5 py-3.5">
-                          {cat.length === 0 ? (
-                            <span className="text-slate-400">—</span>
-                          ) : (
-                            <div className="flex flex-wrap gap-1">
-                              {cat.map((c) => (
-                                <span key={c} className="rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
-                                  {c}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </td>
-                        <td data-label="Bouts" className="px-5 py-3.5 text-center">
-                          {(r.numberOfBouts ?? 1) > 1 ? (
-                            <span className="inline-flex rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700 ring-1 ring-inset ring-amber-200">
-                              ×{r.numberOfBouts}
-                            </span>
-                          ) : (
-                            <span className="text-xs font-medium text-slate-500">1</span>
-                          )}
-                        </td>
-                        <td data-label="Status" className="px-5 py-3.5">
-                          <StatusPill status={r.status} />
-                          {r.promoterFeedback && (
-                            <p className="mt-1 max-w-44 truncate text-[11px] text-slate-500" title={`Feedback: ${r.promoterFeedback}`}>
-                              {r.promoterFeedback}
-                            </p>
-                          )}
-                        </td>
-                        <td data-label="Registered" className="px-5 py-3.5 whitespace-nowrap text-slate-500">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Icon name="calendar" className="h-3.5 w-3.5 text-slate-400" />
-                            {fmtDate(r.createdAt)}
-                          </span>
-                        </td>
-                        <td className="actions px-5 py-3.5">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {r.whatsapp && (
-                              <a
-                                href={waUrl(r)}
-                                target="_blank"
-                                rel="noreferrer"
-                                title="WhatsApp"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100"
-                              >
-                                <Icon name="whatsapp" className="h-3.5 w-3.5" />
-                              </a>
-                            )}
-                            {r.email && (
-                              <button
-                                onClick={() => sendEmail(r)}
-                                disabled={sendingEmail === r._id}
-                                title="Send email"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:cursor-wait disabled:opacity-60"
-                              >
-                                {sendingEmail === r._id ? (
-                                  <Spinner className="h-3.5 w-3.5" />
-                                ) : (
-                                  <Icon name="mail" className="h-3.5 w-3.5" />
-                                )}
-                              </button>
-                            )}
-                            {isPromoter && (
-                              <button
-                                onClick={() => setDeleteBoxer(r.boxerId)}
-                                title="Delete boxer"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
-                              >
-                                <Icon name="trash" className="h-4 w-4" />
-                              </button>
-                            )}
-                            {canAction ? (
-                              <>
-                                <button
-                                  onClick={() => { setActionReg(r); setAction('approve') }}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700"
-                                >
-                                  <Icon name="check" className="h-3.5 w-3.5" />
-                                  Approve
-                                </button>
-                                <button
-                                  onClick={() => { setActionReg(r); setAction('needs_correction') }}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-100"
-                                >
-                                  Fix
-                                </button>
-                                <button
-                                  onClick={() => { setActionReg(r); setAction('reject') }}
-                                  className="inline-flex items-center rounded-lg px-2 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
-                                >
-                                  Reject
-                                </button>
-                              </>
-                            ) : (
-                              <span className="hidden w-5 text-center text-xs text-slate-300 md:inline">·</span>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                      {isOpen && (
-                        <tr className="bg-slate-50/70">
-                          <td colSpan={8} className="px-5 pb-4">
-                            <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4">
-                              <div className="bg-white p-4">
-                                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Club</p>
-                                <p className="mt-1 text-sm font-medium text-slate-800">{r.clubName || r.clubId?.name || '—'}</p>
-                              </div>
-                              <div className="bg-white p-4">
-                                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Event date</p>
-                                <p className="mt-1 text-sm font-medium text-slate-800">{fmtDateShort(r.eventId?.eventDate) || '—'}</p>
-                              </div>
-                              <div className="bg-white p-4">
-                                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Category</p>
-                                <p className="mt-1 text-sm font-medium text-slate-800">
-                                  {cat.length ? cat.join(' · ') : '—'}
-                                  {(r.numberOfBouts ?? 1) > 1 && <span className="ml-1 text-amber-600">×{r.numberOfBouts} bouts</span>}
-                                </p>
-                              </div>
-                              <div className="bg-white p-4">
-                                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Contact</p>
-                                <div className="mt-1 flex flex-col gap-0.5 text-sm">
-                                  {r.whatsapp && (
-                                    <a href={waUrl(r)} target="_blank" rel="noreferrer" className="font-medium text-emerald-600 hover:underline">
-                                      {waNumber(r.whatsapp)}
-                                    </a>
-                                  )}
-                                  {r.email && (
-                                    <a href={`mailto:${r.email}`} className="truncate font-medium text-slate-800 hover:underline">
-                                      {r.email}
-                                    </a>
-                                  )}
-                                  {!r.whatsapp && !r.email && <span className="text-slate-400">—</span>}
-                                </div>
-                              </div>
-                              {r.promoterFeedback && (
-                                <div className="bg-white p-4 sm:col-span-2 lg:col-span-4">
-                                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Promoter note</p>
-                                  <p className="mt-1 text-sm text-slate-700">{r.promoterFeedback}</p>
-                                </div>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  )
-                })}
-              </tbody>
-            </table>
+        <section ref={listRef} className="scroll-mt-20 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          <div className="space-y-3 border-b border-slate-100 p-4">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 focus-within:border-brand-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-500/10">
+                <Icon name="search" className="h-4 w-4 shrink-0 text-slate-400" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search boxer, club or event"
+                  aria-label="Search boxer, club or event"
+                  className="h-11 min-w-0 flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none sm:h-10"
+                />
+              </label>
+              <div className="flex gap-2">
+                <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
+                  <Select value={filters.event} onChange={setFilter('event')} aria-label="Event" className={selectClass}>
+                    <option value="all">All events</option>
+                    {options.events.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                  </Select>
+                </div>
+                <Button variant="secondary" aria-expanded={moreFilters} onClick={() => setMoreFilters((v) => !v)} className="shrink-0">
+                  Filters{extraCount > 0 && ` (${extraCount})`}
+                </Button>
+              </div>
+            </div>
+            {moreFilters && (
+              <div className="animate-fade grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 lg:grid-cols-4">
+                <Select id="f-weight" label="Weight class" value={filters.weight} onChange={setFilter('weight')} className={selectClass}>
+                  <option value="all">All classes</option>
+                  {options.weights.map((w) => <option key={w} value={w}>{w}</option>)}
+                </Select>
+                <Select id="f-age" label="Age group" value={filters.age} onChange={setFilter('age')} className={selectClass}>
+                  <option value="all">All ages</option>
+                  {options.ages.map((a) => <option key={a} value={a}>{a}</option>)}
+                </Select>
+                <Select id="f-gender" label="Gender" value={filters.gender} onChange={setFilter('gender')} className={selectClass}>
+                  <option value="all">All</option>
+                  {options.genders.map((g) => <option key={g} value={g}>{g}</option>)}
+                </Select>
+                <Select id="f-bouts" label="Bouts" value={filters.bouts} onChange={setFilter('bouts')} className={selectClass}>
+                  <option value="all">Any number</option>
+                  {options.bouts.map((b) => <option key={b} value={b}>{plural(b, 'bout')}</option>)}
+                </Select>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-1.5">
+              {GROUPS.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  aria-pressed={group === g.id}
+                  onClick={() => setGroup(g.id)}
+                  className={cn(
+                    'inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition lg:h-8',
+                    group === g.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  )}
+                >
+                  {g.label}
+                  <span className={cn('tabular-nums', group === g.id ? 'text-slate-300' : 'text-slate-500')}>{counts[g.id]}</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-slate-500" role="status">
+                {plural(listed.length, 'entry', 'entries')}
+                {filtered && <button type="button" onClick={clearAll} className="ml-2 min-h-10 font-bold text-brand-700 hover:underline lg:min-h-0">Clear filters</button>}
+              </p>
+              <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-xs font-bold text-slate-700 lg:min-h-0">
+                <input type="checkbox" checked={byClub} onChange={(e) => setByClub(e.target.checked)} className="h-4 w-4 accent-brand-600" />
+                Group by club
+              </label>
+            </div>
           </div>
-        </Card>
+
+          {listed.length === 0 ? (
+            <Empty title="No entries match" message="Try another name or clear the filters." action={<Button variant="secondary" onClick={clearAll}>Clear filters</Button>} />
+          ) : byClub ? (
+            clubGroups.map((g) => (
+              <div key={g.club} className="border-b border-slate-100 last:border-0">
+                <div className="bg-slate-50 px-4 py-3"><ClubHeading club={g.club} entries={g.entries} /></div>
+                <EntryCards items={g.shown} {...rowProps} />
+                <EntryTable items={g.shown} {...rowProps} />
+              </div>
+            ))
+          ) : (
+            <>
+              <EntryCards items={shown} showClub {...rowProps} />
+              <EntryTable items={shown} showClub {...rowProps} />
+            </>
+          )}
+          {listed.length > limit && (
+            <div className="border-t border-slate-100 p-4 text-center">
+              <Button variant="secondary" onClick={() => setLimit((n) => n + PAGE)}>
+                Show {Math.min(PAGE, listed.length - limit)} more
+              </Button>
+            </div>
+          )}
+        </section>
       )}
 
+      <DetailsModal
+        r={regs.find((r) => r._id === openId)}
+        isPromoter={isPromoter}
+        onClose={() => setOpenId(null)}
+        onReview={startReview}
+        onDelete={(boxer) => { setOpenId(null); setDeleteBoxer(boxer) }}
+        onEmail={sendEmail}
+        emailing={emailing === openId}
+      />
+
       <Modal
-        open={!!actionReg}
-        onClose={() => setActionReg(null)}
-        title="Confirm Action"
+        open={!!review}
+        onClose={() => setReview(null)}
+        title={REVIEW[review?.action]?.title}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setActionReg(null)}>Cancel</Button>
-            <Button onClick={runAction} disabled={busy} variant={action === 'reject' ? 'danger' : 'primary'}>
-              {busy ? <Spinner className="h-4 w-4 border-white" /> : action === 'approve' ? 'Confirm Approval' : action === 'reject' ? 'Confirm Rejection' : 'Request Correction'}
-            </Button>
+            <Button variant="secondary" onClick={() => setReview(null)}>Cancel</Button>
+            <Button variant={review?.action === 'reject' ? 'danger' : 'primary'} onClick={confirmReview}>{REVIEW[review?.action]?.button}</Button>
           </>
         }
       >
-        <div className="flex items-start gap-3">
-          <span className={cn('mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', actionMeta[action]?.box || 'bg-slate-100 text-slate-600')}>
-            <Icon name={actionMeta[action]?.icon || 'check'} className="h-4.5 w-4.5" />
-          </span>
-          <div>
-            <p className="font-semibold text-slate-900">{actionMeta[action]?.title || 'Confirm action?'}</p>
-            <p className="mt-0.5 text-sm text-slate-500">
-              {actionReg?.boxerId?.fullName} · {actionReg?.clubName || actionReg?.clubId?.name || 'Unknown club'} · {actionReg?.eventId?.name || 'Unknown event'}
-            </p>
-          </div>
-        </div>
-        <div className="mt-4">
-          <Textarea label="Note for the club (optional)" value={feedback} onChange={(e) => setFeedback(e.target.value)} rows={3} placeholder="e.g. Please fix the weight class — it doesn't match the age group." />
-        </div>
+        {review && (
+          <>
+            <p className="break-words font-bold text-slate-900">{nameOf(review.reg)}</p>
+            <p className="mb-4 break-words text-sm text-slate-600">{clubOf(review.reg)} · {review.reg.eventId?.name || 'No event'}</p>
+            <Textarea id="review-note" label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="e.g. The weight class does not match the age group." />
+          </>
+        )}
       </Modal>
 
       <Modal
         open={!!deleteBoxer}
         onClose={() => setDeleteBoxer(null)}
-        title="Delete Boxer Permanently"
+        title="Delete this boxer permanently?"
         footer={
           <>
             <Button variant="secondary" onClick={() => setDeleteBoxer(null)}>Cancel</Button>
-            <Button onClick={confirmDelete} disabled={busyDelete} variant="danger">
-              {busyDelete ? <Spinner className="h-4 w-4 border-white" /> : 'Delete Permanently'}
-            </Button>
+            <Button onClick={confirmDelete} disabled={deleting} variant="danger">{deleting ? 'Deleting…' : 'Delete permanently'}</Button>
           </>
         }
       >
         <p className="text-sm text-slate-600">
-          You are about to permanently delete{' '}
-          <span className="font-semibold text-slate-900">{deleteBoxer?.fullName || 'this boxer'}</span>.
+          <strong className="text-slate-900">{deleteBoxer?.fullName}</strong> will be removed from every event, including entries, draws, weigh-ins and recorded results. This cannot be undone.
         </p>
-        <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          This removes them from every event — registrations, draws, weigh-ins and recorded results — and cannot be undone.
-        </div>
       </Modal>
     </div>
   )
