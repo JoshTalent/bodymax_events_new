@@ -440,6 +440,14 @@ export default function PromoterDashboard() {
                   Open event
                   <Icon name="arrowUpRight" className="h-3.5 w-3.5" />
                 </Link>
+                {data.nextEvent.eventType !== 'professional' && (
+                  <Link
+                    to={`/app/events/${data.nextEvent._id}/weigh-in`}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/10"
+                  >
+                    Weigh-in
+                  </Link>
+                )}
                 <Link
                   to={`/app/events/${data.nextEvent._id}/draws`}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/10"
@@ -547,6 +555,14 @@ export default function PromoterDashboard() {
                       </td>
                       <td className="px-5 py-3">
                         <div className="flex items-center justify-end gap-1.5">
+                          {ev.eventType !== 'professional' && (
+                            <Link
+                              to={`/app/events/${ev._id}/weigh-in`}
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                            >
+                              Weigh-in
+                            </Link>
+                          )}
                           <Link
                             to={`/app/events/${ev._id}/draws`}
                             className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"

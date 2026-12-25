@@ -525,6 +525,7 @@ export default function Draws() {
                 <OverflowMenu
                   label="More actions"
                   items={[
+                    !isPro && { label: 'Weigh-in', icon: 'scale', onClick: () => navigate(`/app/events/${id}/weigh-in`) },
                     { label: 'Record results', icon: 'trophy', onClick: () => navigate(`/app/events/${id}/results`) },
                     { label: 'Copy public draw link', hint: 'Anyone with it can view the card', icon: 'external', onClick: copyLink, disabled: !event.registrationToken },
                     hasDraw && { divider: true, key: 'line' },

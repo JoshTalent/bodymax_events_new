@@ -229,15 +229,23 @@ export default function EventList() {
                     </p>
                   )}
 
-                  <div className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
                     <Link
                       to={`/app/events/${ev._id}`}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 transition hover:text-brand-800"
+                      className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold text-brand-700 transition hover:text-brand-800"
                     >
                       Open event
                       <Icon name="arrowUpRight" className="h-3.5 w-3.5" />
                     </Link>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 whitespace-nowrap">
+                      {ev.eventType !== 'professional' && (
+                        <Link
+                          to={`/app/events/${ev._id}/weigh-in`}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-600 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                        >
+                          Weigh-in
+                        </Link>
+                      )}
                       <Link
                         to={`/app/events/${ev._id}/draws`}
                         className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-600 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"

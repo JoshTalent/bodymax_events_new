@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api } from '../utils/api.js'
-import { cn } from '../utils/cn.js'
-import { checkWeight, weightClassLabel, weightClassesOfEvent, weightLimitsOf } from '../utils/weightClasses.js'
-import { WEIGH_STATES, weighInRows, weighInTotals } from '../utils/weighIn.js'
-import { useToast } from '../context/ToastContext.jsx'
-import { StatusBadge } from './Badge.jsx'
-import { Button } from './Button.jsx'
-import { Select } from './Field.jsx'
-import { Icon } from './Icons.jsx'
-import { Empty, Spinner } from './Loading.jsx'
-import { Modal } from './Modal.jsx'
-import { SharePdfModal } from './SharePdfModal.jsx'
-import { RadialProgress } from './Charts.jsx'
-import { HeroBackdrop } from './Console.jsx'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { api } from '../../utils/api.js'
+import { enqueue, useSaving } from '../../utils/actionQueue.js'
+import { fetchWorkspace, prefetchWorkspace, useEventWorkspace, workspaceKey } from '../../utils/queryCache.js'
+import { cn } from '../../utils/cn.js'
+import { checkWeight, weightClassLabel, weightClassesOfEvent, weightLimitsOf } from '../../utils/weightClasses.js'
+import { WEIGH_STATES, weighInRows, weighInTotals } from '../../utils/weighIn.js'
+import { useAuth } from '../../context/AuthContext.jsx'
+import { useToast } from '../../context/ToastContext.jsx'
+import { StatusBadge } from '../../components/Badge.jsx'
+import { Button } from '../../components/Button.jsx'
+import { Select } from '../../components/Field.jsx'
+import { Icon } from '../../components/Icons.jsx'
+import { Empty, Spinner } from '../../components/Loading.jsx'
+import { Modal } from '../../components/Modal.jsx'
+import { SharePdfModal } from '../../components/SharePdfModal.jsx'
+import { RadialProgress } from '../../components/Charts.jsx'
+import { ConsoleSkeleton, HeroBackdrop, LoadError, SyncIndicator } from '../../components/Console.jsx'
 
 const TONES = {
   pending: { pill: 'bg-slate-100 text-slate-500 ring-slate-200', dot: 'bg-slate-300', avatar: 'bg-slate-200 text-slate-600', marker: 'bg-slate-400' },
@@ -58,27 +62,53 @@ function ClassCell({ row }) {
   )
 }
 
-function RowActions({ row, busy, canManage, onRecord, onEligible, onIneligible, className }) {
+function RowActions({ row, canManage, onRecord, onEligible, onIneligible, className }) {
   const status = row.reg.status
   const weighed = row.state !== 'pending'
   return (
     <div className={cn('flex flex-wrap items-center gap-1.5', className)}>
-      <Button size="sm" variant={weighed ? 'secondary' : 'primary'} disabled={busy} onClick={() => onRecord(row.reg)}>
+      <Button size="sm" variant={weighed ? 'secondary' : 'primary'} onClick={() => onRecord(row.reg)}>
         <Icon name="scale" className="h-3.5 w-3.5" />
         {weighed ? 'Edit' : 'Record weight'}
       </Button>
       {canManage && weighed && !['eligible', 'completed'].includes(status) && (
-        <Button size="sm" variant="secondary" disabled={busy} className="!text-emerald-700" onClick={() => onEligible(row.reg)}>Eligible</Button>
+        <Button size="sm" variant="secondary" className="!text-emerald-700" onClick={() => onEligible(row.reg)}>Eligible</Button>
       )}
       {canManage && weighed && status !== 'not_eligible' && (
-        <Button size="sm" variant="ghost" disabled={busy} className="!text-rose-600 hover:!bg-rose-50" onClick={() => onIneligible(row.reg)}>Not eligible</Button>
+        <Button size="sm" variant="ghost" className="!text-rose-600 hover:!bg-rose-50" onClick={() => onIneligible(row.reg)}>Not eligible</Button>
       )}
     </div>
   )
 }
 
-export function WeighInDesk({ event, regs, busy, canManage, onRecord, onSetEligibility }) {
+const NO_ENTRIES = []
+
+export default function WeighIn() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const { user } = useAuth()
   const { toast } = useToast()
+  const canManage = user?.role === 'promoter'
+
+  // The same copy the event page uses, so both always agree.
+  const { data, error, refreshing, updatedAt, refresh, mutate } = useEventWorkspace(id, 'detail')
+  const key = workspaceKey(id, 'detail')
+  const saving = useSaving(key)
+  const event = data?.event
+  const regs = data?.registrations || NO_ENTRIES
+  const reload = () => refresh().catch(() => {})
+
+  const [recording, setRecording] = useState(null)
+
+  // "Weigh-in" beside a boxer on the event page opens their form here. The
+  // request is then forgotten, so a reload or Back does not open it again.
+  const location = useLocation()
+  const askedFor = location.state?.boxer
+  useEffect(() => {
+    if (!askedFor || !data) return
+    setRecording(data.registrations.find((r) => r._id === askedFor) || null)
+    navigate(location.pathname, { replace: true, state: null })
+  }, [askedFor, data, navigate, location.pathname])
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [weightClass, setWeightClass] = useState('all')
@@ -86,7 +116,7 @@ export function WeighInDesk({ event, regs, busy, canManage, onRecord, onSetEligi
   const [shareOpen, setShareOpen] = useState(false)
   const [ruleOut, setRuleOut] = useState(null)
 
-  const rows = useMemo(() => weighInRows(event, regs), [event, regs])
+  const rows = useMemo(() => (event ? weighInRows(event, regs) : []), [event, regs])
   const totals = useMemo(() => weighInTotals(rows), [rows])
   const classOptions = useMemo(
     () => [...new Map([...rows].sort((a, b) => a.classOrder - b.classOrder).filter((r) => r.classLabel).map((r) => [r.classLabel, r])).keys()],
@@ -103,7 +133,30 @@ export function WeighInDesk({ event, regs, busy, canManage, onRecord, onSetEligi
     )
   }, [rows, query, filter, weightClass])
 
-  const buildPdf = async () => (await import('../utils/weighInPdf.js')).buildWeighInPdf({ event, regs })
+  // Warm the draw room, the usual next stop.
+  useEffect(() => {
+    if (!canManage) return
+    const t = setTimeout(() => prefetchWorkspace(id, 'draws'), 800)
+    return () => clearTimeout(t)
+  }, [id, canManage])
+
+  if (!event) {
+    return error ? <LoadError error={error} onRetry={reload} onBack={() => navigate(`/app/events/${id}`)} /> : <ConsoleSkeleton />
+  }
+
+  const patchEntry = (regId, patch) =>
+    mutate((ws) => (ws ? { ...ws, registrations: ws.registrations.map((r) => (r._id === regId ? { ...r, ...patch } : r)) } : ws))
+
+  // Shown at once and saved in the background; put back if saving fails.
+  const setEligibility = (reg, eligible) => {
+    patchEntry(reg._id, { status: eligible ? 'eligible' : 'not_eligible' })
+    enqueue(key, fetchWorkspace(id, 'detail'), {
+      reload: true,
+      run: () => api(`/registrations/manage?id=${reg._id}`, { method: 'POST', body: { action: eligible ? 'mark_eligible' : 'mark_ineligible' } }),
+    }).catch((err) => toast(`Not saved: ${err.message}`, 'error'))
+  }
+
+  const buildPdf = async () => (await import('../../utils/weighInPdf.js')).buildWeighInPdf({ event, regs })
 
   const exportPdf = async () => {
     setExporting(true)
@@ -124,21 +177,39 @@ export function WeighInDesk({ event, regs, busy, canManage, onRecord, onSetEligi
     { id: 'outside', label: 'Outside limit', count: totals.outside },
   ]
 
-  const rowProps = { busy, canManage, onRecord, onEligible: (r) => onSetEligibility(r, true), onIneligible: setRuleOut }
+  const rowProps = { canManage, onRecord: setRecording, onEligible: (r) => setEligibility(r, true), onIneligible: setRuleOut }
+
+  const meta = [
+    event.weighInDate && `Weigh-in ${new Date(event.weighInDate).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`,
+    event.venue,
+  ].filter(Boolean).join(' · ')
 
   return (
     <div className="space-y-4">
       {/* Summary */}
       <section className="relative overflow-hidden rounded-2xl bg-slate-950 text-white shadow-lg">
         <HeroBackdrop />
-        <div className="relative p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <RadialProgress value={totals.pct} size={84} stroke={8} color="#34d399" dark />
+        <div className="relative p-5 sm:p-7">
+          <div className="flex items-center justify-between gap-3">
+            <Link to={`/app/events/${id}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 transition hover:text-white">
+              <Icon name="chevronRight" className="h-3.5 w-3.5 rotate-180" />
+              Back to event
+            </Link>
+            {saving ? (
+              <span role="status" className="inline-flex h-8 items-center gap-2 rounded-full px-3 text-xs font-bold text-sky-300">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400" />Saving
+              </span>
+            ) : (
+              <SyncIndicator refreshing={refreshing} updatedAt={updatedAt} onRefresh={reload} />
+            )}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-5">
+            <div className="flex min-w-0 items-center gap-4 sm:gap-5">
+              <RadialProgress value={totals.pct} size={84} stroke={8} color="#34d399" dark className="shrink-0" />
               <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Official scale</p>
-                <h2 className="mt-0.5 text-xl font-black tracking-tight sm:text-2xl">Weigh-in desk</h2>
-                <p className="mt-0.5 text-xs text-slate-300">{totals.weighed} of {totals.total} boxers weighed</p>
+                <h1 className="text-2xl font-black leading-tight tracking-tight sm:text-3xl">Weigh-in</h1>
+                <p className="mt-1 break-words text-sm font-bold text-slate-200">{event.name}</p>
+                <p className="mt-0.5 text-xs text-slate-400">{meta}</p>
               </div>
             </div>
             {canManage && (
@@ -154,15 +225,15 @@ export function WeighInDesk({ event, regs, busy, canManage, onRecord, onSetEligi
               </div>
             )}
           </div>
-          <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-white/10 ring-1 ring-white/10 sm:grid-cols-4">
+          <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-white/10 ring-1 ring-white/10 sm:grid-cols-4">
             {[
-              { label: 'Weighed', value: totals.weighed, tone: 'text-white' },
+              { label: 'Weighed', value: `${totals.weighed} / ${totals.total}`, tone: 'text-white' },
               { label: 'Within limit', value: totals.within, tone: 'text-emerald-300' },
               { label: 'Outside limit', value: totals.outside, tone: totals.outside ? 'text-rose-300' : 'text-white' },
               { label: 'Still to weigh', value: totals.pending, tone: totals.pending ? 'text-amber-300' : 'text-white' },
             ].map((s) => (
               <div key={s.label} className="bg-slate-950/70 px-4 py-3">
-                <dt className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{s.label}</dt>
+                <dt className="text-xs font-semibold text-slate-400">{s.label}</dt>
                 <dd className={cn('mt-0.5 text-2xl font-black tabular-nums', s.tone)}>{s.value}</dd>
               </div>
             ))}
@@ -305,7 +376,7 @@ export function WeighInDesk({ event, regs, busy, canManage, onRecord, onSetEligi
         footer={
           <>
             <Button variant="secondary" onClick={() => setRuleOut(null)}>Cancel</Button>
-            <Button variant="danger" disabled={busy} onClick={() => { onSetEligibility(ruleOut, false); setRuleOut(null) }}>Not eligible</Button>
+            <Button variant="danger" onClick={() => { setEligibility(ruleOut, false); setRuleOut(null) }}>Not eligible</Button>
           </>
         }
       >
@@ -314,10 +385,22 @@ export function WeighInDesk({ event, regs, busy, canManage, onRecord, onSetEligi
         </p>
       </Modal>
 
+      <WeighInModal
+        event={event}
+        reg={recording}
+        onClose={() => setRecording(null)}
+        onSaved={(saved) => {
+          setRecording(null)
+          // Show the new weight at once, then confirm with the server.
+          patchEntry(saved._id, { category: saved.category, status: saved.status, weighIn: saved.weighIn })
+          reload()
+        }}
+      />
+
       <SharePdfModal
         open={shareOpen}
         onClose={() => setShareOpen(false)}
-        eventId={event._id}
+        eventId={id}
         kind="weighin"
         title="Share weigh-in PDF"
         placeholder="e.g. Please find the official weigh-in for this event."
@@ -327,7 +410,7 @@ export function WeighInDesk({ event, regs, busy, canManage, onRecord, onSetEligi
   )
 }
 
-export function WeighInModal({ event, reg, onClose, onSaved }) {
+function WeighInModal({ event, reg, onClose, onSaved }) {
   const { toast } = useToast()
   const row = useMemo(() => (reg ? weighInRows(event, [reg])[0] : null), [event, reg])
   const classes = useMemo(() => weightClassesOfEvent(event), [event])

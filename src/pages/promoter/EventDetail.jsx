@@ -13,7 +13,6 @@ import { Modal } from '../../components/Modal.jsx'
 import { Input, Select, Textarea } from '../../components/Field.jsx'
 import TagInput from '../../components/TagInput.jsx'
 import WeightClassEditor from '../../components/WeightClassEditor.jsx'
-import { WeighInDesk, WeighInModal } from '../../components/WeighInDesk.jsx'
 import { Icon } from '../../components/Icons.jsx'
 import { RadialProgress } from '../../components/Charts.jsx'
 import { cn } from '../../utils/cn.js'
@@ -136,8 +135,6 @@ export default function EventDetail() {
   const [action, setAction] = useState('')
   const [feedback, setFeedback] = useState('')
   const [busy, setBusy] = useState(false)
-
-  const [weighReg, setWeighReg] = useState(null)
 
   const [editOpen, setEditOpen] = useState(false)
   const [editForm, setEditForm] = useState({
@@ -357,22 +354,6 @@ export default function EventDetail() {
       toast('Updated successfully')
       setActionReg(null)
       setFeedback('')
-      load()
-    } catch (err) {
-      toast(err.message, 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const setEligibility = async (reg, eligible) => {
-    setBusy(true)
-    try {
-      await api(`/registrations/manage?id=${reg._id}`, {
-        method: 'POST',
-        body: { action: eligible ? 'mark_eligible' : 'mark_ineligible' },
-      })
-      toast(eligible ? 'Boxer marked eligible' : 'Boxer marked not eligible')
       load()
     } catch (err) {
       toast(err.message, 'error')
@@ -927,7 +908,6 @@ export default function EventDetail() {
     ...(canManage ? [{ id: 'clubs', label: 'Clubs', icon: 'clubs', count: clubGroups.length }] : []),
     ...(canManage ? [{ id: 'boxers', label: 'Boxers', icon: 'boxers', count: regs.length }] : []),
     { id: 'registrations', label: 'Approvals', icon: 'checkCircle', count: pendingCount || undefined, attention: pendingCount > 0 },
-    { id: 'weighins', label: 'Weigh-in', icon: 'scale', count: `${weighedCount}/${regs.length}` },
     ...(canManage ? [{ id: 'portals', label: 'Portals', icon: 'shield' }] : []),
   ]
   const activeTab = tabs.some((t) => t.id === tab) ? tab : 'overview'
@@ -983,7 +963,7 @@ export default function EventDetail() {
     },
     event.requireWeighIn !== false && approvedCount > weighedCount && {
       tone: 'violet', icon: 'scale', title: `${approvedCount - weighedCount} boxer${approvedCount - weighedCount === 1 ? '' : 's'} still to weigh in`,
-      text: event.weighInDate ? `Weigh-in ${fmtDate(event.weighInDate)}.` : 'No weigh-in date set yet.', cta: 'Weigh-in desk', go: () => setTab('weighins'),
+      text: event.weighInDate ? `Weigh-in ${fmtDate(event.weighInDate)}.` : 'No weigh-in date set yet.', cta: 'Open weigh-in', go: () => navigate(`/app/events/${id}/weigh-in`),
     },
     canManage && boutCount === 0 && eligibleCount >= 2 && {
       tone: 'emerald', icon: 'trophy', title: 'Build the draw',
@@ -1095,6 +1075,15 @@ export default function EventDetail() {
                 variant="secondary"
                 size="sm"
                 className="h-9 border-white/15 bg-white/10 text-white hover:bg-white/15"
+                onClick={() => navigate(`/app/events/${id}/weigh-in`)}
+              >
+                <Icon name="scale" className="mr-1.5 h-3.5 w-3.5" />
+                Weigh-in
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="h-9 border-white/15 bg-white/10 text-white hover:bg-white/15"
                 onClick={() => navigate(`/app/events/${id}/results`)}
               >
                 <Icon name="activity" className="mr-1.5 h-3.5 w-3.5" />
@@ -1159,7 +1148,7 @@ export default function EventDetail() {
               sub={`${weighedCount} of ${regs.length} weighed`}
               pct={weighPct}
               tone="violet"
-              onClick={() => setTab('weighins')}
+              onClick={() => navigate(`/app/events/${id}/weigh-in`)}
             />
             <KpiTile
               label="Bouts drawn"
@@ -1816,7 +1805,7 @@ export default function EventDetail() {
                           <div className="flex items-center justify-end gap-1.5">
                             {r.weighIn?.status !== 'successful' ? (
                               <button
-                                onClick={() => setWeighReg(r)}
+                                onClick={() => navigate(`/app/events/${id}/weigh-in`, { state: { boxer: r._id } })}
                                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700"
                               >
                                 Weigh in
@@ -1924,17 +1913,6 @@ export default function EventDetail() {
             </Card>
           )}
         </div>
-      )}
-
-      {activeTab === 'weighins' && (
-        <WeighInDesk
-          event={event}
-          regs={regs}
-          busy={busy}
-          canManage={canManage}
-          onRecord={setWeighReg}
-          onSetEligibility={setEligibility}
-        />
       )}
 
       {activeTab === 'portals' && (
@@ -2206,23 +2184,6 @@ export default function EventDetail() {
           </div>
         </div>
       </Modal>
-
-      <WeighInModal
-        event={event}
-        reg={weighReg}
-        onClose={() => setWeighReg(null)}
-        onSaved={(saved) => {
-          setWeighReg(null)
-          // Show the new weight at once, then confirm with the server.
-          mutate((prev) => (prev ? {
-            ...prev,
-            registrations: prev.registrations.map((r) => (r._id === saved._id
-              ? { ...r, category: saved.category, status: saved.status, weighIn: saved.weighIn }
-              : r)),
-          } : prev))
-          load()
-        }}
-      />
 
       {/* Approval action modal */}
       <Modal
