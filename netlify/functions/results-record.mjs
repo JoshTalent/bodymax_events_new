@@ -19,6 +19,7 @@ import {
 } from './_shared/boutResult.js'
 import { requireAuth, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
+import { isScoredMethod, pointsProblem } from '../../src/utils/points.js'
 
 const AMATEUR_METHODS = ['Decision', 'KO', 'TKO', 'RSC', 'Disqualification', 'Walkover', 'Other']
 const PRO_METHODS = [
@@ -107,6 +108,13 @@ export default async (event) => {
       return errorResponse({ message: `Invalid method for ${isPro ? 'professional' : 'amateur'} event`, status: 400 })
     }
 
+    // Judges' points belong to decisions only. A judge left blank keeps their
+    // name, but if every judge is blank there are no points to keep.
+    const given = isScoredMethod(chosenMethod, isPro) && Array.isArray(scorecards) ? scorecards.slice(0, 5) : []
+    const cards = given.some((s) => s?.boxerAScore != null || s?.boxerBScore != null) ? given.map((s) => s || {}) : []
+    const problem = pointsProblem(cards, { rounds: bout.numberOfRounds, isPro })
+    if (problem) return errorResponse({ message: problem, status: 400 })
+
     // Replacing a result: what the old one changed is taken back out below.
     const old = isRecorded(bout) ? bout : null
     const sameWinner = !!old && String(old.winnerId) === String(winnerId)
@@ -121,16 +129,15 @@ export default async (event) => {
       knockdownsA: Number.isFinite(Number(knockdownsA)) ? Math.max(0, Math.round(Number(knockdownsA))) : 0,
       knockdownsB: Number.isFinite(Number(knockdownsB)) ? Math.max(0, Math.round(Number(knockdownsB))) : 0,
       titleChanged: Boolean(titleChanged),
-      scorecards: Array.isArray(scorecards)
-        ? scorecards.map((s) => ({
-            judgeName: String(s.judgeName || '').trim() || 'Judge',
-            judgeId: s.judgeId || null,
-            boxerAScore: s.boxerAScore != null ? Number(s.boxerAScore) : null,
-            boxerBScore: s.boxerBScore != null ? Number(s.boxerBScore) : null,
-            boxerARounds: Array.isArray(s.boxerARounds) ? s.boxerARounds.map((r) => (r != null ? Number(r) : null)) : [],
-            boxerBRounds: Array.isArray(s.boxerBRounds) ? s.boxerBRounds.map((r) => (r != null ? Number(r) : null)) : [],
-          }))
-        : [],
+      scorecards: cards.map((s) => ({
+        judgeName: String(s.judgeName || '').trim() || 'Judge',
+        judgeId: s.judgeId || null,
+        boxerAScore: s.boxerAScore != null ? Number(s.boxerAScore) : null,
+        boxerBScore: s.boxerBScore != null ? Number(s.boxerBScore) : null,
+        preferred: !isPro && s.boxerAScore != null && Number(s.boxerAScore) === Number(s.boxerBScore) ? s.preferred : null,
+        boxerARounds: Array.isArray(s.boxerARounds) ? s.boxerARounds.map((r) => (r != null ? Number(r) : null)) : [],
+        boxerBRounds: Array.isArray(s.boxerBRounds) ? s.boxerBRounds.map((r) => (r != null ? Number(r) : null)) : [],
+      })),
       notes: notes || '',
       recordedBy: user._id,
       recordedAt: new Date(),

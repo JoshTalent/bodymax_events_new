@@ -73,6 +73,8 @@ const BoutSchema = new mongoose.Schema(
           judgeId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
           boxerAScore: { type: Number, default: null },
           boxerBScore: { type: Number, default: null },
+          // Who the judge chose when both boxers were level on points.
+          preferred: { type: String, enum: ['A', 'B', null], default: null },
           boxerARounds: [{ type: Number, default: null }],
           boxerBRounds: [{ type: Number, default: null }],
         },

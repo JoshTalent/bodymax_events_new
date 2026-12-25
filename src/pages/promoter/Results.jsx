@@ -6,6 +6,7 @@ import { cn } from '../../utils/cn.js'
 import { computeBoutTimes } from '../../utils/boutSchedule.js'
 import { patchBout } from '../../utils/drawCard.js'
 import { fetchWorkspace, useEventWorkspace, workspaceKey } from '../../utils/queryCache.js'
+import { countJudges, isScoredMethod, pointsProblem } from '../../utils/points.js'
 import { clubStandings, resultRows, resultTotals } from '../../utils/results.js'
 import { useToast } from '../../context/ToastContext.jsx'
 import { BoxerAvatar } from '../../components/BoxerAvatar.jsx'
@@ -32,7 +33,6 @@ const PRO_METHODS = [
   'Technical Decision',
   'Technical Draw',
 ]
-const SCORED = /^(unanimous|split|majority|technical) decision$/i
 
 const WAITING = {
   in_progress: { label: 'Live now', cls: 'bg-rose-600 text-white' },
@@ -68,6 +68,27 @@ function Corner({ boxer, result }) {
       {lost && (
         <span className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-black uppercase tracking-wide text-slate-500">Lost</span>
       )}
+    </div>
+  )
+}
+
+// Each judge's points, winner's first.
+function Points({ row }) {
+  return (
+    <div className="basis-full py-1">
+      <p className="mb-1.5 font-bold text-slate-800">
+        {row.verdict}
+        {row.state === 'won' && <span className="ml-2 font-medium text-slate-500">{row.winner.name}'s points first</span>}
+      </p>
+      <dl className="flex flex-wrap gap-2">
+        {row.scores.map((s, i) => (
+          <div key={i} className="min-w-[76px] rounded-lg bg-slate-100 px-2.5 py-1.5">
+            <dt className="break-words text-[11px] text-slate-500">{s.judge}</dt>
+            <dd className="text-sm font-black tabular-nums text-slate-900">{s.score}</dd>
+            {s.level && <dd className="text-[11px] text-slate-500">Judge's choice</dd>}
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }
@@ -115,10 +136,8 @@ function BoutCard({ row, time, onRecord, onRemove }) {
           </span>
           {row.round && <span>Round {row.round}</span>}
           {row.knockdowns && <span>Knockdowns {row.knockdowns}</span>}
-          {row.scores.map((s, i) => (
-            <span key={i}>{s.judge} <strong className="tabular-nums text-slate-900">{s.score}</strong></span>
-          ))}
           {row.titleChanged && <span className="font-bold text-amber-700">New champion</span>}
+          {row.scores.length > 0 && <Points row={row} />}
           {row.notes && <span className="basis-full break-words text-slate-500">{row.notes}</span>}
           <div className="grid basis-full grid-cols-2 gap-2 pt-1 sm:ml-auto sm:flex sm:basis-auto sm:pt-0">
             <Button size="sm" variant="secondary" className="py-2.5 sm:py-1.5" onClick={() => onRecord(row)} aria-label={`Edit result of bout ${row.number}`}>
@@ -404,7 +423,7 @@ const blankForm = (isPro) => ({
   knockdownsA: '',
   knockdownsB: '',
   titleChanged: false,
-  scorecards: [1, 2, 3].map((n) => ({ judgeName: `Judge ${n}`, boxerAScore: '', boxerBScore: '' })),
+  scorecards: [1, 2, 3].map((n) => ({ judgeName: `Judge ${n}`, boxerAScore: '', boxerBScore: '', preferred: null })),
   notes: '',
 })
 
@@ -473,11 +492,25 @@ function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
   if (!row) return null
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
-  const setCard = (i, patch) => set({ scorecards: form.scorecards.map((c, j) => (j === i ? { ...c, ...patch } : c)) })
-  const scored = isPro && SCORED.test(form.method)
+  const scored = isScoredMethod(form.method, isPro) && !!row.red && !!row.blue
+  const rounds = row.bout.numberOfRounds
+  const votes = countJudges(scored ? form.scorecards : [], { rounds })
+  const chosen = votes.winner && (votes.winner === 'A' ? row.red : row.blue)
+  const picked = [row.red, row.blue].find((c) => c && c.id === form.winnerId)
+
+  // The judges' points pick the winner; the admin can still choose another.
+  const setCard = (i, patch) =>
+    setForm((f) => {
+      const scorecards = f.scorecards.map((c, j) => (j === i ? { ...c, ...patch } : c))
+      const { winner, judges } = countJudges(scorecards, { rounds })
+      if (!judges || 'judgeName' in patch) return { ...f, scorecards }
+      return { ...f, scorecards, winnerId: winner ? (winner === 'A' ? row.red : row.blue).id : '' }
+    })
 
   const submit = async (e) => {
     e.preventDefault()
+    const problem = scored ? pointsProblem(form.scorecards, { rounds, isPro }) : ''
+    if (problem) return setError(problem)
     setBusy(true)
     setError('')
     try {
@@ -490,15 +523,15 @@ function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
           method: form.method,
           round: form.round ? Number(form.round) : null,
           notes: form.notes,
+          scorecards: scored
+            ? form.scorecards.map((s) => ({ ...s, boxerAScore: score(s.boxerAScore), boxerBScore: score(s.boxerBScore) }))
+            : undefined,
           ...(isPro
             ? {
                 proMethod: form.method,
                 knockdownsA: Number(form.knockdownsA) || 0,
                 knockdownsB: Number(form.knockdownsB) || 0,
                 titleChanged: form.titleChanged,
-                scorecards: scored
-                  ? form.scorecards.map((s) => ({ ...s, boxerAScore: score(s.boxerAScore), boxerBScore: score(s.boxerBScore) }))
-                  : undefined,
               }
             : {}),
         },
@@ -528,32 +561,6 @@ function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
       }
     >
       <form id="result-form" onSubmit={submit} className="space-y-4">
-        <fieldset>
-          <legend className="mb-1.5 text-xs font-bold text-slate-600">Who won?</legend>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {[row.red, row.blue].filter(Boolean).map((c) => {
-              const picked = form.winnerId === c.id
-              return (
-                <label
-                  key={c.id}
-                  className={cn(
-                    'flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3 transition focus-within:ring-4 focus-within:ring-brand-500/20',
-                    picked ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 hover:border-slate-300'
-                  )}
-                >
-                  <input type="radio" name="winner" value={c.id} checked={picked} onChange={() => set({ winnerId: c.id })} className="sr-only" />
-                  <Avatar boxer={c} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-sm font-black text-slate-900">{c.name}</span>
-                    <span className="block break-words text-xs text-slate-500">{c.club}</span>
-                  </span>
-                  {picked && <Icon name="checkCircle" className="h-5 w-5 shrink-0 text-emerald-600" />}
-                </label>
-              )
-            })}
-          </div>
-        </fieldset>
-
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Select id="result-method" label="How it ended" value={form.method} onChange={(e) => set({ method: e.target.value })} className="h-11">
             {(isPro || !form.method) && <option value="">Select a method</option>}
@@ -561,6 +568,95 @@ function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
           </Select>
           <Input id="result-round" label="Round it ended (optional)" type="number" min="1" inputMode="numeric" value={form.round} onChange={(e) => set({ round: e.target.value })} className="h-11" />
         </div>
+
+        {scored && (
+          <fieldset className="rounded-xl bg-slate-50 p-3">
+            <legend className="sr-only">Judges' points</legend>
+            <div className="grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-2 text-xs font-bold text-slate-600">
+              <span>Judges' points (optional)</span><span className="text-center text-red-700">Red</span><span className="text-center text-blue-700">Blue</span>
+              {form.scorecards.map((card, i) => {
+                const level = !isPro && card.boxerAScore !== '' && Number(card.boxerAScore) === Number(card.boxerBScore) && card.boxerBScore !== ''
+                const points = (field, corner) => (
+                  <Input
+                    aria-label={`${card.judgeName || `Judge ${i + 1}`}, ${corner} points`}
+                    type="number"
+                    min="0"
+                    inputMode="numeric"
+                    className="h-11 !px-1 text-center font-bold tabular-nums"
+                    value={card[field]}
+                    onChange={(e) => setCard(i, { [field]: e.target.value })}
+                  />
+                )
+                return (
+                  <div key={i} className="contents">
+                    <Input aria-label={`Judge ${i + 1} name`} className="h-11" value={card.judgeName} onChange={(e) => setCard(i, { judgeName: e.target.value })} />
+                    {points('boxerAScore', 'red')}
+                    {points('boxerBScore', 'blue')}
+                    {level && (
+                      <div className="col-span-3 pb-2" role="group" aria-label={`Who ${card.judgeName || `judge ${i + 1}`} prefers`}>
+                        <p className="mb-1.5 font-medium">Level on points. Who does {card.judgeName || `Judge ${i + 1}`} prefer?</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {[['A', row.red], ['B', row.blue]].map(([side, c]) => (
+                            <button
+                              key={side}
+                              type="button"
+                              aria-pressed={card.preferred === side}
+                              onClick={() => setCard(i, { preferred: side })}
+                              className={cn(
+                                'min-h-11 break-words rounded-xl border-2 px-2 py-2 text-sm font-bold transition',
+                                card.preferred === side ? 'border-emerald-600 bg-emerald-50 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                              )}
+                            >
+                              {c.name}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+            {votes.judges > 0 && (
+              <p role="status" className="mt-3 text-sm font-bold text-slate-900">
+                {chosen
+                  ? `${chosen.name} wins ${Math.max(votes.a, votes.b)}-${Math.min(votes.a, votes.b)}${votes.kind && (isPro || !votes.even) ? `, ${votes.kind.toLowerCase()} decision` : ''}`
+                  : 'The judges do not agree on a winner yet'}
+              </p>
+            )}
+          </fieldset>
+        )}
+
+        <fieldset>
+          <legend className="mb-1.5 text-xs font-bold text-slate-600">Who won?</legend>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {[row.red, row.blue].filter(Boolean).map((c) => {
+              const on = form.winnerId === c.id
+              return (
+                <label
+                  key={c.id}
+                  className={cn(
+                    'flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3 transition focus-within:ring-4 focus-within:ring-brand-500/20',
+                    on ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 hover:border-slate-300'
+                  )}
+                >
+                  <input type="radio" name="winner" value={c.id} checked={on} onChange={() => set({ winnerId: c.id })} className="sr-only" />
+                  <Avatar boxer={c} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-sm font-black text-slate-900">{c.name}</span>
+                    <span className="block break-words text-xs text-slate-500">{c.club}</span>
+                  </span>
+                  {on && <Icon name="checkCircle" className="h-5 w-5 shrink-0 text-emerald-600" />}
+                </label>
+              )
+            })}
+          </div>
+          {chosen && picked && chosen !== picked && (
+            <p role="status" className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              The points say {chosen.name} won, but {picked.name} is chosen. Check before you save.
+            </p>
+          )}
+        </fieldset>
 
         {isPro && (
           <div className="grid grid-cols-2 gap-4">
@@ -573,21 +669,6 @@ function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
             <input type="checkbox" checked={form.titleChanged} onChange={(e) => set({ titleChanged: e.target.checked })} className="h-4 w-4 rounded" />
             Title changed hands
           </label>
-        )}
-        {scored && (
-          <fieldset className="rounded-xl bg-slate-50 p-3">
-            <legend className="sr-only">Judges' scorecards</legend>
-            <div className="grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-2 text-xs font-bold text-slate-600">
-              <span>Judge</span><span className="text-center text-red-700">Red</span><span className="text-center text-blue-700">Blue</span>
-              {form.scorecards.map((card, i) => (
-                <div key={i} className="contents">
-                  <Input aria-label={`Judge ${i + 1} name`} value={card.judgeName} onChange={(e) => setCard(i, { judgeName: e.target.value })} />
-                  <Input aria-label={`Judge ${i + 1} red score`} type="number" inputMode="numeric" className="text-center" value={card.boxerAScore} onChange={(e) => setCard(i, { boxerAScore: e.target.value })} />
-                  <Input aria-label={`Judge ${i + 1} blue score`} type="number" inputMode="numeric" className="text-center" value={card.boxerBScore} onChange={(e) => setCard(i, { boxerBScore: e.target.value })} />
-                </div>
-              ))}
-            </div>
-          </fieldset>
         )}
 
         <Textarea id="result-notes" label="Notes (optional)" value={form.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} />

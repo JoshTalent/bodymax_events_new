@@ -1,6 +1,7 @@
 import { connectDB } from './_shared/db.js'
 import Event from './_shared/models/Event.js'
 import { loadCard, publicBout } from './_shared/eventCard.js'
+import { withoutPoints } from '../../src/utils/points.js'
 import RoleLink from './_shared/models/RoleLink.js'
 import { success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
@@ -29,7 +30,8 @@ export default async (event) => {
       loadCard(link.eventId, { query: { status: { $nin: ['cancelled'] } }, slim: true }),
     ])
     if (!evt) return errorResponse({ message: 'Event not found', status: 404 })
-    const schedule = bouts.map(publicBout)
+    const seesPoints = link.role === 'official' || link.role === 'judge'
+    const schedule = bouts.map((b) => (seesPoints ? publicBout(b) : withoutPoints(publicBout(b))))
 
     const payload = {
       role: link.role,

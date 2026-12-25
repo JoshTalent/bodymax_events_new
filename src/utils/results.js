@@ -1,6 +1,8 @@
 // Turns the raw card into result rows. Shared by the Results page and its PDF
 // so both always say the same thing about who won and who lost.
 
+import { pointsOf } from './points.js'
+
 const idOf = (ref) => (ref ? String(ref._id || ref) : '')
 
 // Results that name a boxer on record but have no real winner.
@@ -79,12 +81,10 @@ export function resultRows(bouts, isPro = false) {
         : !recorded ? 'pending'
           : winner && !NO_WINNER.test(method) ? 'won' : 'nowinner'
 
-    // Scores and knockdowns are stored red first; read them winner first.
+    // Points and knockdowns are stored red first; read them winner first.
     const flip = state === 'won' && winner === blue
     const pair = (a, c) => (flip ? `${c}-${a}` : `${a}-${c}`)
-    const scores = (isPro ? b.result?.scorecards || [] : [])
-      .filter((s) => s.boxerAScore != null && s.boxerBScore != null)
-      .map((s) => ({ judge: s.judgeName || 'Judge', score: pair(s.boxerAScore, s.boxerBScore) }))
+    const { scores, verdict } = pointsOf(recorded ? b.result : null, { bWon: flip })
     const knockdowns = recorded && red && blue && red.knockdowns + blue.knockdowns > 0 ? pair(red.knockdowns, blue.knockdowns) : ''
 
     const weight = b.category?.weight || red?.weight || blue?.weight || ''
@@ -102,6 +102,7 @@ export function resultRows(bouts, isPro = false) {
       method,
       round: b.result?.round || null,
       scores,
+      verdict,
       knockdowns,
       titleChanged: !!b.result?.titleChanged,
       notes: b.result?.notes || '',

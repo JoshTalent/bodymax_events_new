@@ -1,6 +1,7 @@
 import { connectDB } from './_shared/db.js'
 import Event from './_shared/models/Event.js'
 import { loadCard, publicBout } from './_shared/eventCard.js'
+import { withoutPoints } from '../../src/utils/points.js'
 import { success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
 
@@ -25,7 +26,7 @@ export default async (event) => {
 
     const { bouts } = await loadCard(ev._id, { slim: true })
 
-    return success({ event: ev, bouts: bouts.map(publicBout) })
+    return success({ event: ev, bouts: bouts.map((b) => withoutPoints(publicBout(b))) })
   } catch (err) {
     return errorResponse(err)
   }

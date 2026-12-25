@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { api } from '../../utils/api.js'
+import { pointsOf } from '../../utils/points.js'
 import { Loading } from '../../components/Loading.jsx'
 import { cn } from '../../utils/cn.js'
 
@@ -76,6 +77,23 @@ function FightCell({ reg, isWinner, accentSoft }) {
   )
 }
 
+// The judges' points, winner's first. Only judges and officials receive them.
+function PointsLine({ bout }) {
+  const id = (ref) => String(ref?._id || ref || '')
+  const { scores, verdict } = pointsOf(bout.result, { bWon: !!bout.winnerId && id(bout.winnerId) === id(bout.boxerBId) })
+  if (!scores.length) return null
+  return (
+    <span className="mt-1 block">
+      <span className="block font-bold">{verdict}</span>
+      {scores.map((s, i) => (
+        <span key={i} className="mr-3 inline-block">
+          {s.judge} <strong className="tabular-nums">{s.score}</strong>{s.level && ' (judge\'s choice)'}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 function ScheduleList({ schedule, accentSolid, accentSoft, showResult }) {
   if (!schedule?.length) {
     return (
@@ -134,6 +152,7 @@ function ScheduleList({ schedule, accentSolid, accentSoft, showResult }) {
                 <span className="font-bold">{b.winnerId?.boxerId?.fullName}</span> wins by{' '}
                 <span className="font-semibold">{b.result?.method || 'Decision'}</span>
                 {b.result?.round ? ` in round ${b.result.round}` : ''}
+                <PointsLine bout={b} />
               </div>
             )}
           </div>
@@ -497,6 +516,7 @@ function PortalShell({ data }) {
                             <p className="mt-0.5 break-words text-xs text-slate-500">
                               Bout #{b.boutNumber}{b.result?.method ? ` · ${b.result.method}` : ''}{b.result?.round ? ` · Round ${b.result.round}` : ''}
                             </p>
+                            <div className="text-xs text-slate-700"><PointsLine bout={b} /></div>
                           </div>
                         </div>
                         <div className="shrink-0 self-start sm:self-auto"><StatusPill status={b.status} /></div>

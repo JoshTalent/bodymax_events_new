@@ -132,7 +132,7 @@ export async function createReport({ event, label, figures, progress }) {
     if (doc.getTextWidth(name) * 0.9 <= maxW) return { size: size * 0.9, lines: [name] }
     // Long names go on more lines, never cut short.
     doc.setFontSize(size * 0.9)
-    return { size: size * 0.9, lines: doc.splitTextToSize(name, maxW).slice(0, 3) }
+    return { size: size * 0.9, lines: doc.splitTextToSize(name, maxW).slice(0, 6) }
   }
 
   // Works out the lines of a cell for its width; used for its height and to draw it.

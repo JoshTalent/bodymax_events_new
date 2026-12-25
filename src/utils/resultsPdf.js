@@ -29,14 +29,27 @@ const weight = (r) => ({
     r.title && { text: r.title, size: 8.5, style: 'bold', color: TONES.amber.text },
   ],
 })
-const outcome = (r, tone) => ({
-  lines: [
-    { text: r.method, size: 10.5, style: 'bold', color: tone.text, pill: tone.soft },
-    r.round && { text: `Round ${r.round}`, size: 9.5, color: SLATE },
-    r.scores.length > 0 && { text: r.scores.map((s) => s.score).join('   '), size: 9.5, color: SLATE },
-    r.knockdowns && { text: `Knockdowns ${r.knockdowns}`, size: 9, color: GRAY },
-    r.titleChanged && { text: 'New champion', size: 9, style: 'bold', color: TONES.amber.text },
-  ],
+// "Unanimous Decision" is too wide for its column: "Decision" goes below.
+const outcome = (r, tone) => {
+  const kind = r.method.match(/^(\w+) decision$/i)?.[1]
+  const votes = kind ? r.verdict.replace('Judges', 'Decision') || 'Decision' : r.verdict
+  return {
+    lines: [
+      { text: kind || r.method, size: 10.5, style: 'bold', color: tone.text, pill: tone.soft },
+      r.round && { text: `Round ${r.round}`, size: 9.5, color: SLATE },
+      votes && { text: votes, size: 9.5, style: 'bold', color: SLATE },
+      r.state === 'nowinner' && r.scores.length > 0 && { text: r.scores.map((s) => s.score).join('   '), size: 9.5, color: SLATE },
+      r.knockdowns && { text: `Knockdowns ${r.knockdowns}`, size: 9, color: GRAY },
+      r.titleChanged && { text: 'New champion', size: 9, style: 'bold', color: TONES.amber.text },
+    ],
+  }
+}
+
+// One line for each judge, winner's points first.
+const points = (r) => ({
+  lines: r.scores.length
+    ? r.scores.map((s) => ({ text: s.score + (s.level ? '*' : ''), size: 11, style: 'bold', color: INK }))
+    : [{ text: '-', size: 10, color: GRAY }],
 })
 
 export async function buildResultsPdf({ event, bouts: card }) {
@@ -61,14 +74,22 @@ export async function buildResultsPdf({ event, bouts: card }) {
   const weightColumn = { title: 'Weight', width: 33, align: 'center' }
 
   if (won.length) {
+    // The points column is there only when judges' points were recorded.
+    const scored = won.some((r) => r.scores.length)
+    const [boxerW, resultW, loserW] = scored ? [51, 32, 44] : [58, 35, 54]
     report.table({
       heading: 'Results',
       note: bouts(won.length),
-      columns: [no, { title: 'Winner', width: 58, tint: GREEN_TINT }, { title: 'Result', width: 35, align: 'center' }, { title: 'Loser', width: 54 }, weightColumn],
-      rows: won.map((r) => [number(r.number), boxer(r.winner), outcome(r, TONES.green), boxer(r.loser, true), weight(r)]),
+      columns: [no, { title: 'Winner', width: boxerW, tint: GREEN_TINT }, { title: 'Result', width: resultW, align: 'center' }, ...(scored ? [{ title: 'Points', width: 20, align: 'center' }] : []), { title: 'Loser', width: loserW }, weightColumn],
+      rows: won.map((r) => [number(r.number), boxer(r.winner), outcome(r, TONES.green), ...(scored ? [points(r)] : []), boxer(r.loser, true), weight(r)]),
     })
     const used = [...new Set(won.map((r) => r.method.toUpperCase()))].filter((m) => MEANINGS[m])
-    report.footnote(['Red and blue tiles show each boxer\'s corner.', ...used.map((m) => `${m}: ${MEANINGS[m]}.`)].join('  '))
+    report.footnote([
+      'Red and blue tiles show each boxer\'s corner.',
+      scored && 'Points: one line for each judge, winner\'s points first.',
+      won.some((r) => r.scores.some((s) => s.level)) && '* Level on points, decided by that judge\'s choice.',
+      ...used.map((m) => `${m}: ${MEANINGS[m]}.`),
+    ].filter(Boolean).join('  '))
   }
 
   // Draws and no contests: nobody belongs under Winner or Loser.

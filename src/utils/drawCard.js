@@ -2,6 +2,8 @@
 // does, so every action shows at once. Bouts that do not change keep the same
 // object, so only the cards that did change are drawn again.
 
+import { flipResult } from './points.js'
+
 export const idOf = (ref) => (ref ? String(ref._id || ref) : '')
 
 export const isRealBout = (b) => !!(b.boxerAId?.boxerId?.fullName || b.boxerBId?.boxerId?.fullName)
@@ -32,7 +34,7 @@ const change = (all, boutId, fn) => all.map((b) => (idOf(b) === boutId ? fn(b) :
 
 export const patchBout = (all, boutId, patch) => change(all, boutId, (b) => ({ ...b, ...patch }))
 
-export const swapCorners = (all, boutId) => change(all, boutId, (b) => ({ ...b, boxerAId: b.boxerBId, boxerBId: b.boxerAId }))
+export const swapCorners = (all, boutId) => change(all, boutId, (b) => ({ ...b, boxerAId: b.boxerBId, boxerBId: b.boxerAId, result: flipResult(b.result) }))
 
 const bye = (b, notes) => {
   const lone = b.boxerAId || b.boxerBId || null

@@ -4,6 +4,7 @@ import Registration from './_shared/models/Registration.js'
 import Boxer from './_shared/models/Boxer.js'
 import { requireRole, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
+import { flipResult } from '../../src/utils/points.js'
 
 export default async (event) => {
   event = await normalizeRequest(event)
@@ -120,6 +121,8 @@ export default async (event) => {
       const tmp = bout.boxerAId
       bout.boxerAId = bout.boxerBId
       bout.boxerBId = tmp
+      // Points and knockdowns stay with the boxer they were given to.
+      if (bout.result) bout.result = flipResult(bout.toObject().result)
       await bout.save()
       return success({ bout: bout.toObject() })
     }
