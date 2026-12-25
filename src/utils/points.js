@@ -4,6 +4,9 @@
 // A card holds one judge's totals: boxerAScore (red), boxerBScore (blue) and,
 // when a judge has both boxers level, `preferred` ('A' or 'B').
 
+// Most bouts have three judges; some panels are larger.
+export const MAX_JUDGES = 9
+
 export const isScoredMethod = (method, isPro) =>
   isPro ? /^(unanimous|split|majority|technical) decision$/i.test(method || '') : method === 'Decision'
 

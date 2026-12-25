@@ -19,7 +19,7 @@ import {
 } from './_shared/boutResult.js'
 import { requireAuth, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
-import { isScoredMethod, pointsProblem } from '../../src/utils/points.js'
+import { MAX_JUDGES, isScoredMethod, pointsProblem } from '../../src/utils/points.js'
 
 const AMATEUR_METHODS = ['Decision', 'KO', 'TKO', 'RSC', 'Disqualification', 'Walkover', 'Other']
 const PRO_METHODS = [
@@ -110,7 +110,7 @@ export default async (event) => {
 
     // Judges' points belong to decisions only. A judge left blank keeps their
     // name, but if every judge is blank there are no points to keep.
-    const given = isScoredMethod(chosenMethod, isPro) && Array.isArray(scorecards) ? scorecards.slice(0, 5) : []
+    const given = isScoredMethod(chosenMethod, isPro) && Array.isArray(scorecards) ? scorecards.slice(0, MAX_JUDGES) : []
     const cards = given.some((s) => s?.boxerAScore != null || s?.boxerBScore != null) ? given.map((s) => s || {}) : []
     const problem = pointsProblem(cards, { rounds: bout.numberOfRounds, isPro })
     if (problem) return errorResponse({ message: problem, status: 400 })

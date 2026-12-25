@@ -6,7 +6,7 @@ import { cn } from '../../utils/cn.js'
 import { computeBoutTimes } from '../../utils/boutSchedule.js'
 import { patchBout } from '../../utils/drawCard.js'
 import { fetchWorkspace, useEventWorkspace, workspaceKey } from '../../utils/queryCache.js'
-import { countJudges, isScoredMethod, pointsProblem } from '../../utils/points.js'
+import { MAX_JUDGES, countJudges, isScoredMethod, pointsProblem } from '../../utils/points.js'
 import { clubStandings, resultRows, resultTotals } from '../../utils/results.js'
 import { useToast } from '../../context/ToastContext.jsx'
 import { BoxerAvatar } from '../../components/BoxerAvatar.jsx'
@@ -205,6 +205,7 @@ export default function Results() {
   const isPro = event?.eventType === 'professional'
 
   const { rows, hiddenCopies } = useMemo(() => resultRows(bouts, isPro), [bouts, isPro])
+  const panel = useMemo(() => lastPanel(rows), [rows])
   const totals = useMemo(() => resultTotals(rows), [rows])
   const clubs = useMemo(() => clubStandings(rows), [rows])
   const times = useMemo(() => (isPro ? new Map() : computeBoutTimes(bouts, event?.drawSchedule)), [bouts, event, isPro])
@@ -399,7 +400,7 @@ export default function Results() {
         </div>
       )}
 
-      <RecordModal row={recording} isPro={isPro} onClose={() => setRecording(null)} onSaved={saved} beforeSave={() => settled(workspaceKey(id, 'draws'))} />
+      <RecordModal row={recording} isPro={isPro} panel={panel} onClose={() => setRecording(null)} onSaved={saved} beforeSave={() => settled(workspaceKey(id, 'draws'))} />
 
       <RemoveModal row={removing} isPro={isPro} onClose={() => setRemoving(null)} onConfirm={removeResult} />
 
@@ -416,20 +417,32 @@ export default function Results() {
   )
 }
 
-const blankForm = (isPro) => ({
+const blankCard = (name) => ({ judgeName: name, boxerAScore: '', boxerBScore: '', preferred: null })
+const THREE_JUDGES = ['Judge 1', 'Judge 2', 'Judge 3']
+
+// The judges of the result recorded last, so a panel of five (or their names)
+// is entered once and not again for every bout.
+function lastPanel(rows) {
+  const scored = rows.filter((r) => r.bout.result?.scorecards?.length)
+  if (!scored.length) return THREE_JUDGES
+  const last = scored.reduce((a, b) => (new Date(b.bout.result.recordedAt || 0) > new Date(a.bout.result.recordedAt || 0) ? b : a))
+  return last.bout.result.scorecards.map((c, i) => c.judgeName || `Judge ${i + 1}`)
+}
+
+const blankForm = (isPro, panel = THREE_JUDGES) => ({
   winnerId: '',
   method: isPro ? '' : 'Decision',
   round: '',
   knockdownsA: '',
   knockdownsB: '',
   titleChanged: false,
-  scorecards: [1, 2, 3].map((n) => ({ judgeName: `Judge ${n}`, boxerAScore: '', boxerBScore: '', preferred: null })),
+  scorecards: panel.map(blankCard),
   notes: '',
 })
 
 // The form filled in with a result already recorded.
-function savedForm(row, isPro) {
-  const blank = blankForm(isPro)
+function savedForm(row, isPro, panel) {
+  const blank = blankForm(isPro, panel)
   const result = row.bout.result || {}
   const winner = row.bout.winnerId || result.winnerId
   return {
@@ -440,10 +453,9 @@ function savedForm(row, isPro) {
     knockdownsA: result.knockdownsA ? String(result.knockdownsA) : '',
     knockdownsB: result.knockdownsB ? String(result.knockdownsB) : '',
     titleChanged: !!result.titleChanged,
-    scorecards: [0, 1, 2].map((i) => {
-      const card = result.scorecards?.[i]
-      return card ? { ...card, boxerAScore: String(card.boxerAScore ?? ''), boxerBScore: String(card.boxerBScore ?? '') } : blank.scorecards[i]
-    }),
+    scorecards: result.scorecards?.length
+      ? result.scorecards.map((card) => ({ ...card, boxerAScore: String(card.boxerAScore ?? ''), boxerBScore: String(card.boxerBScore ?? '') }))
+      : blank.scorecards,
     notes: result.notes || '',
   }
 }
@@ -474,7 +486,7 @@ function RemoveModal({ row, isPro, onClose, onConfirm }) {
   )
 }
 
-function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
+function RecordModal({ row, isPro, panel, onClose, onSaved, beforeSave }) {
   const { toast } = useToast()
   const [form, setForm] = useState(() => blankForm(isPro))
   const [busy, setBusy] = useState(false)
@@ -484,8 +496,8 @@ function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
 
   useEffect(() => {
     if (!row) return
-    if (row.state === 'won' || row.state === 'nowinner') setForm(savedForm(row, isPro))
-    else setForm({ ...blankForm(isPro), ...(row.state === 'bye' ? { winnerId: (row.red || row.blue).id, method: 'Walkover' } : {}) })
+    if (row.state === 'won' || row.state === 'nowinner') setForm(savedForm(row, isPro, panel))
+    else setForm({ ...blankForm(isPro, panel), ...(row.state === 'bye' ? { winnerId: (row.red || row.blue).id, method: 'Walkover' } : {}) })
     setError('')
   }, [row, isPro])
 
@@ -499,13 +511,19 @@ function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
   const picked = [row.red, row.blue].find((c) => c && c.id === form.winnerId)
 
   // The judges' points pick the winner; the admin can still choose another.
-  const setCard = (i, patch) =>
+  const setCards = (change) =>
     setForm((f) => {
-      const scorecards = f.scorecards.map((c, j) => (j === i ? { ...c, ...patch } : c))
+      const scorecards = change(f.scorecards)
       const { winner, judges } = countJudges(scorecards, { rounds })
-      if (!judges || 'judgeName' in patch) return { ...f, scorecards }
+      if (!judges) return { ...f, scorecards }
       return { ...f, scorecards, winnerId: winner ? (winner === 'A' ? row.red : row.blue).id : '' }
     })
+
+  const setCard = (i, patch) => setCards((cards) => cards.map((c, j) => (j === i ? { ...c, ...patch } : c)))
+  const renameJudge = (i, judgeName) => set({ scorecards: form.scorecards.map((c, j) => (j === i ? { ...c, judgeName } : c)) })
+  // A judge without points yet changes nothing, so the chosen winner stays.
+  const addJudge = () => set({ scorecards: [...form.scorecards, blankCard(`Judge ${form.scorecards.length + 1}`)] })
+  const lastJudge = form.scorecards.at(-1)?.judgeName || `Judge ${form.scorecards.length}`
 
   const submit = async (e) => {
     e.preventDefault()
@@ -589,7 +607,7 @@ function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
                 )
                 return (
                   <div key={i} className="contents">
-                    <Input aria-label={`Judge ${i + 1} name`} className="h-11" value={card.judgeName} onChange={(e) => setCard(i, { judgeName: e.target.value })} />
+                    <Input aria-label={`Judge ${i + 1} name`} className="h-11" value={card.judgeName} onChange={(e) => renameJudge(i, e.target.value)} />
                     {points('boxerAScore', 'red')}
                     {points('boxerBScore', 'blue')}
                     {level && (
@@ -617,11 +635,26 @@ function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
                 )
               })}
             </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {form.scorecards.length < MAX_JUDGES && (
+                <Button type="button" size="sm" variant="secondary" onClick={addJudge}>
+                  <Icon name="plus" className="mr-1.5 h-4 w-4" />
+                  Add judge
+                </Button>
+              )}
+              {form.scorecards.length > 1 && (
+                <Button type="button" size="sm" variant="secondary" className="!text-rose-700" onClick={() => setCards((cards) => cards.slice(0, -1))}>
+                  Remove {lastJudge}
+                </Button>
+              )}
+            </div>
             {votes.judges > 0 && (
               <p role="status" className="mt-3 text-sm font-bold text-slate-900">
                 {chosen
                   ? `${chosen.name} wins ${Math.max(votes.a, votes.b)}-${Math.min(votes.a, votes.b)}${votes.kind && (isPro || !votes.even) ? `, ${votes.kind.toLowerCase()} decision` : ''}`
-                  : 'The judges do not agree on a winner yet'}
+                  : !isPro && votes.even
+                    ? 'Choose who the level judge prefers'
+                    : `The judges are ${votes.a}-${votes.b}, so choose the winner below`}
               </p>
             )}
           </fieldset>
