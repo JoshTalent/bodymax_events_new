@@ -1,10 +1,23 @@
-﻿import mongoose from 'mongoose'
+import mongoose from 'mongoose'
 import { connectDB } from './_shared/db.js'
 import Bout from './_shared/models/Bout.js'
-import Registration from './_shared/models/Registration.js'
-import Boxer from './_shared/models/Boxer.js'
-import Club from './_shared/models/Club.js'
-import { requireAuth, requireRole, success, errorResponse } from './_shared/middleware/auth.js'
+import Event from './_shared/models/Event.js'
+import './_shared/models/Registration.js'
+import './_shared/models/Boxer.js'
+import './_shared/models/Club.js'
+import {
+  changeTitle,
+  entriesBefore,
+  isRecorded,
+  markEntriesBoxed,
+  openParent,
+  restoreEntries,
+  restoreTitle,
+  saveBout,
+  setParentCorner,
+  updateCareers,
+} from './_shared/boutResult.js'
+import { requireAuth, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
 
 const AMATEUR_METHODS = ['Decision', 'KO', 'TKO', 'RSC', 'Disqualification', 'Walkover', 'Other']
@@ -22,18 +35,21 @@ const PRO_METHODS = [
   'Technical Draw',
 ]
 
+//   POST   /results-record?id=...   record a result, or replace the one recorded
+//   DELETE /results-record?id=...   remove a recorded result (promoter only)
 export default async (event) => {
   event = await normalizeRequest(event)
   try {
     const user = await requireAuth(event)
 
     if (event.httpMethod === 'OPTIONS') return success({})
-    if (event.httpMethod !== 'POST' && event.httpMethod !== 'PUT') {
+    const removing = event.httpMethod === 'DELETE'
+    if (!removing && event.httpMethod !== 'POST' && event.httpMethod !== 'PUT') {
       return errorResponse({ message: 'Method not allowed', status: 405 })
     }
 
     // Only promoter or results official
-    if (user.role !== 'promoter' && !(user.role === 'official' && user.officialRole === 'results')) {
+    if (user.role !== 'promoter' && !(!removing && user.role === 'official' && user.officialRole === 'results')) {
       return errorResponse({ message: 'Forbidden', status: 403 })
     }
 
@@ -42,6 +58,11 @@ export default async (event) => {
     if (!id) return errorResponse({ message: 'Bout id required', status: 400 })
     if (!mongoose.isValidObjectId(id)) {
       return errorResponse({ message: 'Invalid bout id', status: 400 })
+    }
+
+    if (removing) {
+      await connectDB()
+      return success({ bout: await removeResult(id) })
     }
 
     const body = JSON.parse(event.body || '{}')
@@ -61,7 +82,7 @@ export default async (event) => {
 
     await connectDB()
 
-    const bout = await Bout.findById(id)
+    const bout = await Bout.findById(id).select('+resultBefore').lean()
     if (!bout) return errorResponse({ message: 'Bout not found', status: 404 })
 
     // Determine winner/loser. A bracket bye or an unfilled slot leaves the
@@ -76,7 +97,7 @@ export default async (event) => {
     const loserId = losingSide ? String(losingSide) : null
 
     // Resolve event type to pick the right method validation
-    const evt = await (import('./_shared/models/Event.js').then((m) => m.default)).then((M) => M.findById(bout.eventId).lean())
+    const evt = await Event.findById(bout.eventId).select('eventType pro').lean()
     const isPro = evt && evt.eventType === 'professional'
     const chosenMethod = isPro && proMethod ? proMethod : method || 'Decision'
 
@@ -86,10 +107,13 @@ export default async (event) => {
       return errorResponse({ message: `Invalid method for ${isPro ? 'professional' : 'amateur'} event`, status: 400 })
     }
 
-    bout.winnerId = winnerId
-    bout.loserId = loserId
-    bout.status = 'completed'
-    bout.result = {
+    // Replacing a result: what the old one changed is taken back out below.
+    const old = isRecorded(bout) ? bout : null
+    const sameWinner = !!old && String(old.winnerId) === String(winnerId)
+    const parent = sameWinner ? null : await openParent(bout)
+    const entries = old ? old.resultBefore?.entries : await entriesBefore(bout)
+
+    const result = {
       winnerId,
       method: chosenMethod,
       proMethod: isPro ? chosenMethod : undefined,
@@ -112,23 +136,16 @@ export default async (event) => {
       recordedAt: new Date(),
     }
 
-    // Update registration statuses: winner advances, loser eliminated or completed
-    await Registration.updateOne({ _id: winnerId }, { $set: { status: 'completed' } })
-    if (loserId) {
-      await Registration.updateOne({ _id: loserId }, { $set: { status: bout.parentBoutId ? 'eliminated' : 'completed' } })
-    }
+    const saved = await saveBout(bout, { $set: { winnerId, loserId, status: 'completed', result, resultBefore: { entries } } })
 
-    await bout.save()
-
-    // --- Professional career record auto-update ---
+    await markEntriesBoxed(bout, winnerId, loserId)
     if (isPro) {
-      await updateProRecords(bout, winnerId, loserId, chosenMethod, round, evt)
+      await updateCareers(old, saved)
+      if (old && evt.pro) await restoreTitle(old)
+      const titles = evt.pro ? await changeTitle(saved) : null
+      if (titles) await Bout.updateOne({ _id: id }, { $set: { 'resultBefore.titles': titles } }, { timestamps: false })
     }
-
-    // Advance winner to parent bout (amateur brackets)
-    if (bout.parentBoutId) {
-      await advanceWinnerToParent(bout.parentBoutId, winnerId, bout.feedSide)
-    }
+    await setParentCorner(parent, bout.feedSide, winnerId)
 
     // Re-fetch with populated data
     const fresh = await Bout.findById(id)
@@ -144,89 +161,27 @@ export default async (event) => {
   }
 }
 
-async function updateProRecords(bout, winnerId, loserId, method, round, evt) {
-  const Boxer = (await import('./_shared/models/Boxer.js')).default
-
-  const winnerReg = await Registration.findById(winnerId).populate('boxerId').lean()
-  const loserReg = loserId ? await Registration.findById(loserId).populate('boxerId').lean() : null
-
-  const winnerBoxer = winnerReg?.boxerId
-  const loserBoxer = loserReg?.boxerId
-
-  const proMethod = bout.result.proMethod || method
-  const finishedByKO = /^KO|TKO|RTD|DQ$/i.test(proMethod)
-  const noContest = /^no contest|technical draw$/i.test(proMethod)
-  const roundsBoxed = Number.isFinite(Number(round)) && round > 0 ? Math.round(Number(round)) : null
-
-  const updateBoxer = async (boxer, delta) => {
-    if (!boxer || boxer.boxerType !== 'professional') return
-    const rec = { ...(boxer.professional?.record || {}) }
-    rec.wins = Number(rec.wins || 0) + (delta.wins || 0)
-    rec.losses = Number(rec.losses || 0) + (delta.losses || 0)
-    rec.draws = Number(rec.draws || 0) + (delta.draws || 0)
-    rec.noContests = Number(rec.noContests || 0) + (delta.noContests || 0)
-    rec.koWins = Number(rec.koWins || 0) + (delta.koWins || 0)
-    if (roundsBoxed) rec.roundsBoxed = Number(rec.roundsBoxed || 0) + roundsBoxed
-    if (delta.result) {
-      rec.lastFive = [
-        {
-          result: delta.result,
-          opponent: delta.opponent || '',
-          date: new Date(),
-          method: proMethod,
-          rounds: roundsBoxed,
-        },
-        ...(rec.lastFive || []).slice(0, 4),
-      ]
-    }
-    await Boxer.updateOne({ _id: boxer._id }, { $set: { 'professional.record': rec } })
+// Puts the bout back to "still to box" and undoes everything its result changed.
+async function removeResult(id) {
+  const bout = await Bout.findById(id).select('+resultBefore').lean()
+  if (!bout) throw Object.assign(new Error('Bout not found'), { status: 404 })
+  if (!isRecorded(bout)) throw Object.assign(new Error('This bout has no recorded result'), { status: 409 })
+  if (!bout.boxerAId || !bout.boxerBId) {
+    throw Object.assign(new Error('This boxer has no opponent, so there is no result to remove'), { status: 400 })
   }
 
-  if (winnerBoxer) {
-    await updateBoxer(winnerBoxer, {
-      wins: 1,
-      koWins: finishedByKO ? 1 : 0,
-      result: 'Win',
-      opponent: loserBoxer ? loserBoxer.fullName : 'Opponent',
-    })
+  const parent = await openParent(bout)
+  const saved = await saveBout(bout, {
+    $set: { status: 'scheduled', winnerId: null, loserId: null },
+    $unset: { result: 1, resultBefore: 1 },
+  })
+
+  await restoreEntries(bout)
+  const evt = await Event.findById(bout.eventId).select('eventType pro').lean()
+  if (evt?.eventType === 'professional') {
+    await updateCareers(bout, null)
+    if (evt.pro) await restoreTitle(bout)
   }
-  if (loserBoxer) {
-    await updateBoxer(loserBoxer, {
-      losses: 1,
-      result: 'Loss',
-      opponent: winnerBoxer ? winnerBoxer.fullName : 'Opponent',
-    })
-  }
-
-  // Title change bookkeeping on the event/pro block
-  if (bout.result.titleChanged && winnerBoxer && loserBoxer && evt?.pro) {
-    const Event = (await import('./_shared/models/Event.js')).default
-    const titleName = bout.result.titleName || (evt.pro && evt.pro.sanctioningBody ? `${evt.pro.sanctioningBody} Championship` : 'Championship')
-    // Mark winner's titles current, loser's lost in this division
-    await Boxer.updateOne(
-      { _id: winnerBoxer._id, 'professional.titles.division': bout.division || '' },
-      { $set: { 'professional.titles.$.current': true, 'professional.titles.$.wonDate': new Date() } }
-    )
-    if (loserBoxer) {
-      await Boxer.updateOne(
-        { _id: loserBoxer._id, 'professional.titles.division': bout.division || '' },
-        { $set: { 'professional.titles.$.current': false, 'professional.titles.$.lostDate': new Date() } }
-      )
-    }
-  }
-}
-
-async function advanceWinnerToParent(parentBoutId, winnerId, feedSide) {
-  const Bout = (await import('./_shared/models/Bout.js')).default
-  const parent = await Bout.findById(parentBoutId)
-  if (!parent) return
-
-  const update =
-    feedSide === 'A'
-      ? { boxerAId: winnerId, status: parent.boxerBId ? 'scheduled' : 'ready' }
-      : { boxerBId: winnerId, status: parent.boxerAId ? 'scheduled' : 'ready' }
-
-  await Bout.updateOne({ _id: parent._id }, { $set: update })
-
-  return parent
+  await setParentCorner(parent, bout.feedSide, null)
+  return saved
 }

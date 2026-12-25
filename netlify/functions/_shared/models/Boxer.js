@@ -41,7 +41,7 @@ const BoxerSchema = new mongoose.Schema(
         koWins: { type: Number, default: 0 },
         roundsBoxed: { type: Number, default: 0 },
         debutDate: { type: Date, default: null },
-        lastFive: [{ result: { type: String, default: '' }, opponent: { type: String, default: '' }, date: { type: Date, default: null }, method: { type: String, default: '' }, rounds: { type: Number, default: null } }],
+        lastFive: [{ result: { type: String, default: '' }, opponent: { type: String, default: '' }, date: { type: Date, default: null }, method: { type: String, default: '' }, rounds: { type: Number, default: null }, boutId: { type: mongoose.Schema.Types.ObjectId, default: null } }],
       },
       rankings: {
         wbc: { type: String, default: '' },

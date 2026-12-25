@@ -82,6 +82,10 @@ const BoutSchema = new mongoose.Schema(
       recordedAt: { type: Date, default: null },
     },
 
+    // How things stood before the result was recorded (entry statuses, titles),
+    // so removing the result can put them back. Never sent to the browser.
+    resultBefore: { type: mongoose.Schema.Types.Mixed, default: undefined, select: false },
+
     officials: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   },
   { timestamps: true }

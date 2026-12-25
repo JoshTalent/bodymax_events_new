@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../../utils/api.js'
+import { enqueue, settled } from '../../utils/actionQueue.js'
 import { cn } from '../../utils/cn.js'
 import { computeBoutTimes } from '../../utils/boutSchedule.js'
-import { useEventWorkspace } from '../../utils/queryCache.js'
+import { patchBout } from '../../utils/drawCard.js'
+import { fetchWorkspace, useEventWorkspace, workspaceKey } from '../../utils/queryCache.js'
 import { clubStandings, resultRows, resultTotals } from '../../utils/results.js'
 import { useToast } from '../../context/ToastContext.jsx'
 import { BoxerAvatar } from '../../components/BoxerAvatar.jsx'
@@ -70,7 +72,7 @@ function Corner({ boxer, result }) {
   )
 }
 
-function BoutCard({ row, time, onRecord }) {
+function BoutCard({ row, time, onRecord, onRemove }) {
   const won = row.state === 'won'
   const decided = won || row.state === 'nowinner'
   const waiting = WAITING[row.status]
@@ -118,6 +120,14 @@ function BoutCard({ row, time, onRecord }) {
           ))}
           {row.titleChanged && <span className="font-bold text-amber-700">New champion</span>}
           {row.notes && <span className="basis-full break-words text-slate-500">{row.notes}</span>}
+          <div className="grid basis-full grid-cols-2 gap-2 pt-1 sm:ml-auto sm:flex sm:basis-auto sm:pt-0">
+            <Button size="sm" variant="secondary" className="py-2.5 sm:py-1.5" onClick={() => onRecord(row)} aria-label={`Edit result of bout ${row.number}`}>
+              Edit result
+            </Button>
+            <Button size="sm" variant="secondary" className="py-2.5 !text-rose-700 sm:py-1.5" onClick={() => onRemove(row)} aria-label={`Remove result of bout ${row.number}`}>
+              Remove result
+            </Button>
+          </div>
         </footer>
       ) : canRecord ? (
         <footer className="flex justify-end border-t border-slate-100 px-4 py-2.5">
@@ -161,11 +171,12 @@ function ClubTable({ clubs }) {
 export default function Results() {
   const { id } = useParams()
   const { toast } = useToast()
-  const { data, error, refresh } = useEventWorkspace(id, 'draws')
+  const { data, error, refresh, mutate } = useEventWorkspace(id, 'draws')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [weight, setWeight] = useState('all')
   const [recording, setRecording] = useState(null)
+  const [removing, setRemoving] = useState(null)
   const [shareOpen, setShareOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [cleaning, setCleaning] = useState(false)
@@ -217,6 +228,32 @@ export default function Results() {
     } finally {
       setExporting(false)
     }
+  }
+
+  const patch = (boutId, change) => mutate((ws) => (ws ? { ...ws, bouts: patchBout(ws.bouts, boutId, change) } : ws))
+
+  const saved = (row, bout) => {
+    setRecording(null)
+    const { boxerAId, boxerBId } = row.bout
+    patch(row.id, {
+      status: bout.status,
+      result: bout.result,
+      winnerId: [boxerAId, boxerBId].find((r) => r && r._id === bout.result.winnerId) || null,
+      loserId: bout.loserId,
+    })
+    refresh().catch(() => {})
+  }
+
+  // Shown at once and saved in the background; put back if saving fails.
+  const removeResult = (row) => {
+    setRemoving(null)
+    patch(row.id, { status: 'scheduled', winnerId: null, loserId: null, result: null })
+    enqueue(workspaceKey(id, 'draws'), fetchWorkspace(id, 'draws'), {
+      reload: true,
+      run: () => api(`/results/record?id=${row.id}`, { method: 'DELETE' }),
+    })
+      .then(() => toast(`Result removed from bout ${row.number}`))
+      .catch((err) => toast(`Result not removed: ${err.message}`, 'error'))
   }
 
   const removeCopies = async () => {
@@ -336,14 +373,16 @@ export default function Results() {
                 <Empty title="No bouts match" message="Try another name, class or filter." />
               </div>
             ) : (
-              visible.map((row) => <BoutCard key={row.id} row={row} time={times.get(row.id)} onRecord={setRecording} />)
+              visible.map((row) => <BoutCard key={row.id} row={row} time={times.get(row.id)} onRecord={setRecording} onRemove={setRemoving} />)
             )}
           </div>
           <ClubTable clubs={clubs} />
         </div>
       )}
 
-      <RecordModal row={recording} isPro={isPro} onClose={() => setRecording(null)} onSaved={() => { setRecording(null); refresh().catch(() => {}) }} />
+      <RecordModal row={recording} isPro={isPro} onClose={() => setRecording(null)} onSaved={saved} beforeSave={() => settled(workspaceKey(id, 'draws'))} />
+
+      <RemoveModal row={removing} isPro={isPro} onClose={() => setRemoving(null)} onConfirm={removeResult} />
 
       <SharePdfModal
         open={shareOpen}
@@ -369,15 +408,65 @@ const blankForm = (isPro) => ({
   notes: '',
 })
 
-function RecordModal({ row, isPro, onClose, onSaved }) {
+// The form filled in with a result already recorded.
+function savedForm(row, isPro) {
+  const blank = blankForm(isPro)
+  const result = row.bout.result || {}
+  const winner = row.bout.winnerId || result.winnerId
+  return {
+    ...blank,
+    winnerId: winner ? String(winner._id || winner) : '',
+    method: (isPro ? PRO_METHODS : AMATEUR_METHODS).includes(row.method) ? row.method : '',
+    round: result.round ? String(result.round) : '',
+    knockdownsA: result.knockdownsA ? String(result.knockdownsA) : '',
+    knockdownsB: result.knockdownsB ? String(result.knockdownsB) : '',
+    titleChanged: !!result.titleChanged,
+    scorecards: [0, 1, 2].map((i) => {
+      const card = result.scorecards?.[i]
+      return card ? { ...card, boxerAScore: String(card.boxerAScore ?? ''), boxerBScore: String(card.boxerBScore ?? '') } : blank.scorecards[i]
+    }),
+    notes: result.notes || '',
+  }
+}
+
+function RemoveModal({ row, isPro, onClose, onConfirm }) {
+  if (!row) return null
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Remove result, bout ${row.number}?`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Keep result</Button>
+          <Button variant="danger" onClick={() => onConfirm(row)}>Remove result</Button>
+        </>
+      }
+    >
+      <div className="space-y-3 text-sm text-slate-600">
+        <p className="rounded-xl bg-slate-50 px-3 py-2.5 font-bold text-slate-900">
+          {row.state === 'won' ? `${row.winner.name} beat ${row.loser.name}` : `${row.red.name} and ${row.blue.name}`}
+          <span className="block text-xs font-semibold text-slate-500">{[row.method, row.round && `Round ${row.round}`].filter(Boolean).join(', ')}</span>
+        </p>
+        <p>The bout goes back to “Still to box” with both boxers in place, and you can record it again. What was entered for this result is deleted.</p>
+        {isPro && <p>It is also taken out of both boxers’ career records.</p>}
+      </div>
+    </Modal>
+  )
+}
+
+function RecordModal({ row, isPro, onClose, onSaved, beforeSave }) {
   const { toast } = useToast()
   const [form, setForm] = useState(() => blankForm(isPro))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  const editing = row?.state === 'won' || row?.state === 'nowinner'
+
   useEffect(() => {
     if (!row) return
-    setForm({ ...blankForm(isPro), ...(row.state === 'bye' ? { winnerId: (row.red || row.blue).id, method: 'Walkover' } : {}) })
+    if (row.state === 'won' || row.state === 'nowinner') setForm(savedForm(row, isPro))
+    else setForm({ ...blankForm(isPro), ...(row.state === 'bye' ? { winnerId: (row.red || row.blue).id, method: 'Walkover' } : {}) })
     setError('')
   }, [row, isPro])
 
@@ -392,8 +481,9 @@ function RecordModal({ row, isPro, onClose, onSaved }) {
     setBusy(true)
     setError('')
     try {
+      await beforeSave()
       const score = (v) => (v === '' ? null : Number(v))
-      await api(`/results/record?id=${row.id}`, {
+      const { bout } = await api(`/results/record?id=${row.id}`, {
         method: 'POST',
         body: {
           winnerId: form.winnerId,
@@ -407,14 +497,14 @@ function RecordModal({ row, isPro, onClose, onSaved }) {
                 knockdownsB: Number(form.knockdownsB) || 0,
                 titleChanged: form.titleChanged,
                 scorecards: scored
-                  ? form.scorecards.map((s) => ({ judgeName: s.judgeName, boxerAScore: score(s.boxerAScore), boxerBScore: score(s.boxerBScore) }))
+                  ? form.scorecards.map((s) => ({ ...s, boxerAScore: score(s.boxerAScore), boxerBScore: score(s.boxerBScore) }))
                   : undefined,
               }
             : {}),
         },
       })
-      toast(`Result saved for bout ${row.number}`)
-      onSaved()
+      toast(`Result ${editing ? 'updated' : 'saved'} for bout ${row.number}`)
+      onSaved(row, bout)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -426,13 +516,13 @@ function RecordModal({ row, isPro, onClose, onSaved }) {
     <Modal
       open
       onClose={onClose}
-      title={`Record result, bout ${row.number}`}
+      title={`${editing ? 'Edit' : 'Record'} result, bout ${row.number}`}
       size="lg"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" form="result-form" disabled={busy || !form.winnerId || !form.method}>
-            {busy ? <Spinner className="h-4 w-4 border-white" /> : 'Save result'}
+            {busy ? <Spinner className="h-4 w-4 border-white" /> : editing ? 'Save changes' : 'Save result'}
           </Button>
         </>
       }
@@ -466,7 +556,7 @@ function RecordModal({ row, isPro, onClose, onSaved }) {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Select id="result-method" label="How it ended" value={form.method} onChange={(e) => set({ method: e.target.value })} className="h-11">
-            {isPro && <option value="">Select a method</option>}
+            {(isPro || !form.method) && <option value="">Select a method</option>}
             {(isPro ? PRO_METHODS : AMATEUR_METHODS).map((m) => <option key={m} value={m}>{m}</option>)}
           </Select>
           <Input id="result-round" label="Round it ended (optional)" type="number" min="1" inputMode="numeric" value={form.round} onChange={(e) => set({ round: e.target.value })} className="h-11" />
