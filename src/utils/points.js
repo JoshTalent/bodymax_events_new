@@ -71,6 +71,8 @@ export function pointsOf(result, { bWon = false } = {}) {
       score: pair(c.boxerAScore, c.boxerBScore),
       // Level on points, so the judge's own choice decided it.
       level: c.boxerAScore === c.boxerBScore && !!c.preferred,
+      pair: bWon ? [c.boxerBScore, c.boxerAScore] : [c.boxerAScore, c.boxerBScore],
+      choice: c.preferred ? ((c.preferred === 'B') === bWon ? 0 : 1) : null,
     })),
     verdict: `${agrees && kind ? kind : 'Judges'} ${pair(a, b)}`,
   }

@@ -1,8 +1,9 @@
-import { drawLogoBadge, fitText, fmtLongDate, loadLogo } from './fightCardPdf.js'
+import { fitText, loadLogo } from './fightCardPdf.js'
 
-// The results report: a dark masthead that holds the key figures, and open
-// tables ruled only between rows. Cells are described as plain objects and
-// drawn here, so the report code only says what goes where.
+// The results report, laid out like an international results sheet: logo and
+// document title on white, the event in a dark band, then a summary and ruled
+// tables. Cells are described as plain objects and drawn here, so the report
+// code only says what goes where.
 
 const INK = [15, 23, 42]
 const NAVY = [30, 41, 59]
@@ -12,7 +13,7 @@ const PALE = [203, 213, 225]
 const LINE = [226, 232, 240]
 const WHITE = [255, 255, 255]
 const ORANGE = [196, 106, 6] // clubs and kg ranges, as on the fight card
-const GOLD = [245, 158, 11]
+const WIN_TINT = [240, 253, 246]
 const GREEN = [4, 120, 87]
 const AMBER = [180, 83, 9]
 const RED = [220, 38, 38]
@@ -26,11 +27,12 @@ export const TONES = {
 
 const M = 8
 const TILE = 9.4
+const PAIR_TILE = 8
 const STEP = 0.42 // line height in mm for each point of type
 
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 
-export async function createReport({ event, label, figures, progress }) {
+export async function createReport({ event, label, status, facts, summary }) {
   const { jsPDF } = await import('jspdf')
   const { autoTable } = await import('jspdf-autotable')
   const [logo, mark] = await Promise.all([loadLogo('/logo.png'), loadLogo('/logo-mark.png')])
@@ -45,84 +47,105 @@ export async function createReport({ event, label, figures, progress }) {
     doc.setFontSize(size)
     doc.setTextColor(...color)
   }
-  const cornerLine = (y) => {
+  const cornerLine = (y, h) => {
     doc.setFillColor(...RED)
-    doc.rect(0, y, pageW / 2, 1.3, 'F')
+    doc.rect(0, y, pageW / 2, h, 'F')
     doc.setFillColor(...BLUE)
-    doc.rect(pageW / 2, y, pageW / 2, 1.3, 'F')
+    doc.rect(pageW / 2, y, pageW / 2, h, 'F')
   }
 
-  // ---------- Masthead ----------
-  type(22, 'bold')
-  const title = doc.splitTextToSize(event?.name || 'Event', contentW).slice(0, 2)
-  const meta = [fmtLongDate(event?.eventDate), event?.venue, event?.location].filter(Boolean).join('   |   ')
-  const titleY = 38
-  const metaY = titleY + (title.length - 1) * 8.8 + 7
-  const railY = metaY + 7
-  const bandH = railY + 29
+  // ---------- First page heading ----------
+  cornerLine(0, 2)
+  if (logo) doc.addImage(logo.dataUrl, logo.format, M, 7, 17 * logo.ratio, 17)
+  type(19, 'bold')
+  doc.text(label, pageW - M, 14.5, { align: 'right' })
+  type(10.5, 'bold', status.tone.text)
+  doc.text(status.text, pageW - M, 21.5, { align: 'right' })
+
+  const bandY = 29
+  type(23, 'bold')
+  const title = doc.splitTextToSize(event?.name || 'Event', contentW - 4).slice(0, 4)
+  const factsY = bandY + 14 + title.length * 9
+  // Each fact gets the room its text needs; equal columns if that is too much.
+  type(11, 'bold')
+  const needs = facts.map(([name, value]) => Math.max(doc.getTextWidth(value), doc.getTextWidth(name)) + 6)
+  const spare = (contentW - needs.reduce((n, w) => n + w, 0)) / Math.max(1, facts.length)
+  const factW = needs.map((w) => (spare >= 0 ? w + spare : contentW / facts.length))
+  const factX = factW.map((_, i) => M + factW.slice(0, i).reduce((n, w) => n + w, 0))
+  const factLines = facts.map(([, value], i) => doc.splitTextToSize(value, factW[i] - 5).slice(0, 3))
+  const bandH = factsY - bandY + 5 + Math.max(0, ...factLines.map((l) => l.length)) * 4.8 + 3
 
   doc.setFillColor(...INK)
-  doc.rect(0, 0, pageW, bandH, 'F')
-  // Slanted panels behind the heading, one shade up from the band.
-  doc.setFillColor(20, 30, 52)
-  doc.triangle(pageW - 92, 0, pageW, 0, pageW, railY + 6, 'F')
-  doc.setFillColor(26, 38, 64)
-  doc.triangle(pageW - 44, 0, pageW, 0, pageW, 29, 'F')
-
-  if (logo) {
-    const h = 15
-    const w = h * logo.ratio
-    doc.setFillColor(...WHITE)
-    doc.roundedRect(M, 7, w + 6, h + 4, 2.2, 2.2, 'F')
-    doc.addImage(logo.dataUrl, logo.format, M + 3, 9, w, h)
+  doc.rect(0, bandY, pageW, bandH, 'F')
+  type(23, 'bold', WHITE)
+  title.forEach((line, i) => doc.text(line, M, bandY + 12 + i * 9))
+  if (facts.length) {
+    doc.setDrawColor(...SLATE)
+    doc.setLineWidth(0.25)
+    doc.line(M, factsY - 6, pageW - M, factsY - 6)
   }
-  type(10, 'bold')
-  const tagW = doc.getTextWidth(label) + 9
-  doc.setFillColor(...GOLD)
-  doc.roundedRect(pageW - M - tagW, 12, tagW, 8.6, 2, 2, 'F')
-  doc.setTextColor(...INK)
-  doc.text(label, pageW - M - tagW / 2, 17.6, { align: 'center' })
-
-  type(22, 'bold', WHITE)
-  title.forEach((line, i) => doc.text(line, M, titleY + i * 8.8))
-  type(10.5, 'normal', PALE)
-  doc.text(fitText(doc, meta, contentW), M, metaY)
-
-  const colW = contentW / figures.length
-  figures.forEach(([name, value, color = WHITE], i) => {
-    const x = M + i * colW + (i ? 5 : 0)
-    if (i) {
-      doc.setDrawColor(51, 65, 85)
-      doc.setLineWidth(0.25)
-      doc.line(M + i * colW, railY, M + i * colW, railY + 14)
-    }
-    type(9.5, 'normal', [148, 163, 184])
-    doc.text(name, x, railY + 3.4)
-    type(19, 'bold', color)
-    doc.text(value, x, railY + 12.6)
+  facts.forEach(([name], i) => {
+    const x = factX[i]
+    type(9, 'normal', PALE)
+    doc.text(name, x, factsY)
+    type(11, 'bold', WHITE)
+    factLines[i].forEach((line, k) => doc.text(line, x, factsY + 5.6 + k * 4.8))
   })
-  doc.setFillColor(...SLATE)
-  doc.roundedRect(M, railY + 19, contentW, 1.8, 0.9, 0.9, 'F')
-  if (progress > 0) {
-    doc.setFillColor(52, 211, 153)
-    doc.roundedRect(M, railY + 19, Math.max(2, (contentW * Math.min(100, progress)) / 100), 1.8, 0.9, 0.9, 'F')
-  }
-  cornerLine(bandH - 1.3)
 
-  let y = bandH + 10
+  let y = bandY + bandH + 11
+
+  // ---------- Summary: one bar, split by how the bouts ended ----------
+  type(14, 'bold')
+  doc.text(summary.heading, M, y)
+  type(10, 'normal', GRAY)
+  doc.text(summary.note, pageW - M, y, { align: 'right' })
+  y += 4.5
+  const parts = summary.parts.filter((p) => p.count)
+  const total = parts.reduce((n, p) => n + p.count, 0)
+  if (total) {
+    const gap = 0.8
+    const room = contentW - gap * (parts.length - 1)
+    let x = M
+    parts.forEach((p) => {
+      const w = (room * p.count) / total
+      doc.setFillColor(...p.color)
+      doc.rect(x, y, w, 4.5, 'F')
+      x += w + gap
+    })
+    y += 13
+    const partW = contentW / Math.max(4, parts.length)
+    parts.forEach((p, i) => {
+      const px = M + i * partW
+      type(17, 'bold')
+      doc.text(String(p.count), px, y)
+      const after = px + doc.getTextWidth(String(p.count)) + 2.5
+      doc.setFillColor(...p.color)
+      doc.rect(after, y - 2.5, 2.5, 2.5, 'F')
+      type(10, 'normal', SLATE)
+      doc.text(p.name, after + 4, y - 0.1)
+    })
+    y += 13
+  }
+
   const headed = new Set([1])
   const continuation = () => {
     const page = doc.getCurrentPageInfo().pageNumber
     if (headed.has(page)) return
     headed.add(page)
-    doc.setFillColor(...INK)
-    doc.rect(0, 0, pageW, 16, 'F')
-    cornerLine(14.7)
-    if (mark) drawLogoBadge(doc, mark, { x: M, y: 2, w: 10.6, h: 10.6, radius: 1.6 })
-    type(11, 'bold', WHITE)
-    doc.text(fitText(doc, event?.name || 'Event', contentW - 62), M + 14, 9)
-    type(9, 'bold', GOLD)
-    doc.text(label, pageW - M, 9, { align: 'right' })
+    cornerLine(0, 1.3)
+    let x = M
+    if (mark) {
+      doc.addImage(mark.dataUrl, mark.format, M, 3.6, 10.5 * mark.ratio, 10.5)
+      x += 10.5 * mark.ratio + 3
+    }
+    type(9.5, 'normal', SLATE)
+    const labelW = doc.getTextWidth(label)
+    doc.text(label, pageW - M, 10.3, { align: 'right' })
+    type(11, 'bold')
+    doc.text(fitText(doc, event?.name || 'Event', pageW - M - labelW - 6 - x), x, 10.3)
+    doc.setDrawColor(...INK)
+    doc.setLineWidth(0.5)
+    doc.line(M, 16, pageW - M, 16)
   }
 
   // ---------- Cells ----------
@@ -137,6 +160,7 @@ export async function createReport({ event, label, figures, progress }) {
 
   // Works out the lines of a cell for its width; used for its height and to draw it.
   const layout = (c, width) => {
+    if (c.pair || c.marks) return []
     if (c.boxer) {
       const { name, club } = c.boxer
       const maxW = width - TILE - 8
@@ -151,7 +175,74 @@ export async function createReport({ event, label, figures, progress }) {
   }
   const heightOf = (lines) => lines.reduce((h, l) => h + l.size * STEP + (l.pill ? 2.2 : 0), 0)
 
-  const draw = (c, { x, y: top, width, height }) => {
+  // Two boxers in one cell, one above the other.
+  const wonW = 11
+  const half = (b, width) => {
+    const maxW = width - PAIR_TILE - 9 - (b.won ? wonW : 0)
+    const n = nameLines(b.name, 12, maxW, b.quiet ? 'normal' : 'bold')
+    const club = b.club ? nameLines(b.club, 9.5, maxW, 'normal') : { lines: [] }
+    return [
+      ...n.lines.map((text) => ({ text, size: n.size, style: b.quiet ? 'normal' : 'bold', color: b.quiet ? SLATE : INK })),
+      ...club.lines.map((text) => ({ text, size: club.size, color: ORANGE })),
+    ]
+  }
+  const halves = (pair, width) => pair.map((b) => Math.max(11, heightOf(half(b, width)) + 3.4))
+
+  // The upper boxer's part of a bout; the points use the same split, so each
+  // boxer's points stay level with their name.
+  const splitAt = (row, height) => (height * row[0]) / (row[0] + row[1])
+  const drawTint = (c, { x, y: top, width }, cut) => {
+    if (c.tint) {
+      doc.setFillColor(...WIN_TINT)
+      doc.rect(x, top + 0.15, width + 0.05, cut - 0.15, 'F')
+    }
+    doc.setDrawColor(...LINE)
+    doc.setLineWidth(0.2)
+    doc.line(x, top + cut, x + width, top + cut)
+  }
+  const drawPair = (c, cell) => {
+    const { x, y: top, width, height } = cell
+    const cut = splitAt(c.split, height)
+    drawTint(c, cell, cut)
+    c.pair.forEach((b, i) => {
+      const mid = i ? top + cut + (height - cut) / 2 : top + cut / 2
+      doc.setFillColor(...(b.corner === 'red' ? RED : BLUE))
+      doc.roundedRect(x + 3, mid - PAIR_TILE / 2, PAIR_TILE, PAIR_TILE, 1.2, 1.2, 'F')
+      type(9, 'bold', WHITE)
+      doc.text(initials(b.name), x + 3 + PAIR_TILE / 2, mid + 1.15, { align: 'center' })
+      const lines = half(b, width)
+      let at = mid - heightOf(lines) / 2
+      for (const l of lines) {
+        type(l.size, l.style, l.color)
+        doc.text(l.text, x + PAIR_TILE + 6, at + (l.size * STEP) / 2 + l.size * 0.125)
+        at += l.size * STEP
+      }
+      if (b.won) {
+        doc.setFillColor(...GREEN)
+        doc.roundedRect(x + width - wonW, mid - 2.6, wonW - 1.5, 5.2, 1, 1, 'F')
+        type(8.5, 'bold', WHITE)
+        doc.text('Won', x + width - (wonW + 1.5) / 2, mid + 1.05, { align: 'center' })
+      }
+    })
+  }
+  const drawMarks = (c, cell) => {
+    const { x, y: top, width, height } = cell
+    const cut = splitAt(c.split, height)
+    drawTint(c, cell, cut)
+    c.marks.forEach((m, i) => {
+      if (!m) return
+      type(11, m.best ? 'bold' : 'normal', m.best ? INK : GRAY)
+      const w = doc.getTextWidth(m.text)
+      if (w > width - 1.6) doc.setFontSize((11 * (width - 1.6)) / w)
+      const mid = i ? top + cut + (height - cut) / 2 : top + cut / 2
+      doc.text(m.text, x + width / 2, mid + 1.4, { align: 'center' })
+    })
+  }
+
+  const draw = (c, cell) => {
+    if (c.pair) return drawPair(c, cell)
+    if (c.marks) return drawMarks(c, cell)
+    const { x, y: top, width, height } = cell
     const lines = layout(c, width)
     const mid = top + height / 2
     let left = x + 3
@@ -187,18 +278,26 @@ export async function createReport({ event, label, figures, progress }) {
       at += lineH
     }
     if (c.bar !== undefined) {
+      const w = width - 17
       doc.setFillColor(...LINE)
-      doc.roundedRect(x + 3, mid - 1, width - 6, 2, 1, 1, 'F')
-      if (c.bar > 0) {
-        doc.setFillColor(5, 150, 105)
-        doc.roundedRect(x + 3, mid - 1, Math.max(2, (width - 6) * c.bar), 2, 1, 1, 'F')
-      }
+      doc.rect(x + 3, mid - 1.25, w, 2.5, 'F')
+      doc.setFillColor(...GREEN)
+      if (c.bar > 0) doc.rect(x + 3, mid - 1.25, w * c.bar, 2.5, 'F')
+      type(10.5, 'bold', INK)
+      doc.text(`${Math.round(c.bar * 100)}%`, x + width - 2, mid + 1.3, { align: 'right' })
     }
   }
 
   // ---------- Tables ----------
   // columns: [{ title, width, align, tint }]; rows: arrays of cell objects.
-  const table = ({ heading, note, columns, rows, rowHeight = 16 }) => {
+  const table = ({ heading, note, columns, rows: given, rowHeight = 16 }) => {
+    // Every cell of a bout shares the height split between its two boxers.
+    const rows = given.map((row) => {
+      const at = row.findIndex((c) => c.pair)
+      if (at < 0) return row
+      const split = halves(row[at].pair, columns[at].width)
+      return row.map((c) => ({ ...c, split }))
+    })
     if (y > pageH - 58) {
       doc.addPage()
       continuation()
@@ -212,21 +311,20 @@ export async function createReport({ event, label, figures, progress }) {
 
     autoTable(doc, {
       startY: y,
-      head: [columns.map((c) => ({ content: c.title, styles: { halign: c.align || 'left' } }))],
+      head: [columns.map((c) => ({ content: c.title, styles: { halign: c.align || 'left', ...(c.align ? {} : { cellPadding: { left: 3, right: 3 } }) } }))],
       body: rows.map((row) =>
         row.map((c, i) => ({
           content: '',
           _cell: { align: columns[i].align, ...c },
           styles: {
-            minCellHeight: Math.max(rowHeight, heightOf(layout(c, columns[i].width)) + 5),
-            ...(columns[i].tint ? { fillColor: columns[i].tint } : {}),
+            minCellHeight: Math.max(rowHeight, c.split ? c.split[0] + c.split[1] : 0, heightOf(layout(c, columns[i].width)) + 5),
           },
         }))
       ),
       theme: 'plain',
       tableWidth: contentW,
       styles: { font: 'helvetica', cellPadding: 0, lineColor: LINE, lineWidth: { bottom: 0.25 } },
-      headStyles: { fillColor: NAVY, textColor: WHITE, fontStyle: 'bold', fontSize: 9.5, valign: 'middle', minCellHeight: 9, cellPadding: { left: 3, right: 3 }, lineWidth: 0 },
+      headStyles: { fillColor: NAVY, textColor: WHITE, fontStyle: 'bold', fontSize: 9.5, valign: 'middle', minCellHeight: 9, cellPadding: { left: 1.5, right: 1.5 }, lineWidth: 0 },
       columnStyles: Object.fromEntries(columns.map((c, i) => [i, { cellWidth: c.width }])),
       rowPageBreak: 'avoid',
       didDrawCell: (d) => {
@@ -238,10 +336,35 @@ export async function createReport({ event, label, figures, progress }) {
     y = doc.lastAutoTable.finalY + 12
   }
 
+  // Lines for the officials to sign, kept together on one page.
+  const signatures = (heading, people) => {
+    if (y > pageH - 58) {
+      doc.addPage()
+      continuation()
+      y = 26
+    }
+    type(14, 'bold', INK)
+    doc.text(heading, M, y)
+    const gap = 10
+    const w = (contentW - gap * (people.length - 1)) / people.length
+    people.forEach((who, i) => {
+      const x = M + i * (w + gap)
+      type(10.5, 'bold', SLATE)
+      doc.text(who, x, y + 8)
+      doc.setDrawColor(...GRAY)
+      doc.setLineWidth(0.25)
+      doc.line(x, y + 24, x + w, y + 24)
+      type(9, 'normal', GRAY)
+      doc.text('Name and signature', x, y + 28.5)
+      doc.text('Date', x + w - 22, y + 28.5)
+    })
+    y += 40
+  }
+
   // One small line under the table before it.
   const footnote = (text) => {
     type(9, 'normal', GRAY)
-    const lines = doc.splitTextToSize(text, contentW)
+    const lines = doc.splitTextToSize(text, contentW - 4)
     y -= 6
     if (y + lines.length * 4 > pageH - 18) {
       doc.addPage()
@@ -254,7 +377,8 @@ export async function createReport({ event, label, figures, progress }) {
 
   const finish = (filePrefix) => {
     const pages = doc.getNumberOfPages()
-    const generated = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+    const now = new Date()
+    const generated = `${now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}, ${now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
     for (let i = 1; i <= pages; i++) {
       doc.setPage(i)
       doc.setDrawColor(...LINE)
@@ -263,12 +387,12 @@ export async function createReport({ event, label, figures, progress }) {
       type(9, 'bold', SLATE)
       doc.text('Bodymax Boxing Club', M, pageH - 7.5)
       type(9, 'normal', GRAY)
-      doc.text(`Generated ${generated}`, pageW / 2, pageH - 7.5, { align: 'center' })
+      doc.text(`Issued ${generated}`, pageW / 2, pageH - 7.5, { align: 'center' })
       doc.text(`Page ${i} of ${pages}`, pageW - M, pageH - 7.5, { align: 'right' })
     }
     const slug = String(event?.name || 'event').replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase()
     return { doc, fileName: `${filePrefix}-${slug || 'event'}.pdf` }
   }
 
-  return { table, footnote, finish }
+  return { table, footnote, signatures, finish }
 }

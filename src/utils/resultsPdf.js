@@ -1,14 +1,16 @@
+import { fmtLongDate } from './fightCardPdf.js'
 import { TONES, createReport } from './pdfReport.js'
 import { clubStandings, resultRows, resultTotals } from './results.js'
 
-// The official results report. Winners and losers have their own columns, so
-// every name is written once and nobody has to work out who won.
+// The official results report. Each bout is one block with the winner on top
+// and each judge in a column, so every name is written once and each boxer's
+// points sit beside their name.
 
 const INK = [15, 23, 42]
 const SLATE = [51, 65, 85]
 const GRAY = [100, 116, 139]
 const ORANGE = [196, 106, 6]
-const GREEN_TINT = [240, 253, 246]
+const BRAND = [249, 155, 28]
 
 const MEANINGS = {
   KO: 'knockout',
@@ -38,19 +40,59 @@ const outcome = (r, tone) => {
       { text: kind || r.method, size: 10.5, style: 'bold', color: tone.text, pill: tone.soft },
       r.round && { text: `Round ${r.round}`, size: 9.5, color: SLATE },
       votes && { text: votes, size: 9.5, style: 'bold', color: SLATE },
-      r.state === 'nowinner' && r.scores.length > 0 && { text: r.scores.map((s) => s.score).join('   '), size: 9.5, color: SLATE },
       r.knockdowns && { text: `Knockdowns ${r.knockdowns}`, size: 9, color: GRAY },
       r.titleChanged && { text: 'New champion', size: 9, style: 'bold', color: TONES.amber.text },
     ],
   }
 }
 
-// One line for each judge, winner's points first.
-const points = (r) => ({
-  lines: r.scores.length
-    ? r.scores.map((s) => ({ text: s.score + (s.level ? '*' : ''), size: 11, style: 'bold', color: INK }))
-    : [{ text: '-', size: 10, color: GRAY }],
-})
+const isDecision = (r) => /decision/i.test(r.method)
+const isStoppage = (r) => /^(KO|TKO|RSC|RTD)$/i.test(r.method)
+
+// Both boxers of a bout and a column for each judge.
+function boutTable(rows, heading, tone) {
+  const judges = Math.max(...rows.map((r) => r.scores.length))
+  const judgeW = judges > 5 ? 7 : 8.5
+  const [noW, resultW, weightW] = [13, 34, 32]
+  return {
+    heading,
+    note: bouts(rows.length),
+    columns: [
+      { title: 'Bout', width: noW, align: 'center' },
+      { title: 'Boxer and club', width: 194 - noW - resultW - weightW - judges * judgeW },
+      ...Array.from({ length: judges }, (_, i) => ({ title: `J${i + 1}`, width: judgeW, align: 'center' })),
+      { title: 'Result', width: resultW, align: 'center' },
+      { title: 'Weight', width: weightW, align: 'center' },
+    ],
+    rows: rows.map((r) => {
+      const won = r.state === 'won'
+      const pair = won ? [{ ...r.winner, won }, { ...r.loser, quiet: true }] : [r.red, r.blue]
+      return [
+        number(r.number),
+        { pair, tint: won },
+        ...Array.from({ length: judges }, (_, i) => {
+          const s = r.scores[i]
+          return {
+            tint: won,
+            marks: s ? s.pair.map((n, k) => ({ text: n + (s.level && s.choice === k ? '*' : ''), best: n > s.pair[1 - k] || (s.level && s.choice === k) })) : [],
+          }
+        }),
+        outcome(r, tone),
+        weight(r),
+      ]
+    }),
+  }
+}
+
+// Named judges are listed once, when the same panel scored every bout.
+function panelLine(rows) {
+  const panels = rows.filter((r) => r.scores.length).map((r) => r.scores.map((s) => s.judge))
+  if (!panels.length) return ''
+  const longest = panels.reduce((a, b) => (b.length > a.length ? b : a))
+  const same = panels.every((p) => p.every((name, i) => name === longest[i]))
+  const named = longest.some((name, i) => name !== `Judge ${i + 1}` && name !== 'Judge')
+  return same && named ? `Judges: ${longest.map((name, i) => `J${i + 1} ${name}`).join(', ')}.` : 'J1, J2, J3: points from each judge.'
+}
 
 export async function buildResultsPdf({ event, bouts: card }) {
   const { rows } = resultRows(card, event?.eventType === 'professional')
@@ -58,54 +100,53 @@ export async function buildResultsPdf({ event, bouts: card }) {
   const of = (state) => rows.filter((r) => r.state === state)
   const [won, noWinner, pending, byes] = ['won', 'nowinner', 'pending', 'bye'].map(of)
 
+  const part = (one, many, count, color) => ({ name: count === 1 ? one : many, count, color })
+  const endedBy = (fn) => won.filter(fn).length
   const report = await createReport({
     event,
-    label: 'Official results',
-    progress: totals.pct,
-    figures: [
-      ['Bouts decided', `${totals.decided} / ${totals.total}`, [110, 231, 183]],
-      ['Stoppages', String(totals.stoppages)],
-      ['Walkovers', String(totals.walkovers)],
-      ['Still to box', String(totals.pending), totals.pending ? [252, 211, 77] : undefined],
-    ],
+    label: totals.pending ? 'Provisional results' : 'Official results',
+    status: totals.pending
+      ? { text: `${bouts(totals.pending)} still to box`, tone: TONES.amber }
+      : { text: 'Final', tone: TONES.green },
+    facts: [
+      ['Date', fmtLongDate(event?.eventDate)],
+      ['Venue', event?.venue],
+      ['Location', event?.location],
+      ['Competition', event?.eventType === 'professional' ? 'Professional boxing' : 'Amateur boxing'],
+    ].filter(([, value]) => value),
+    summary: {
+      heading: 'How the bouts ended',
+      note: `${totals.decided} of ${bouts(totals.total)} decided`,
+      parts: [
+        part('Decision', 'Decisions', endedBy(isDecision), INK),
+        part('Stoppage', 'Stoppages', endedBy(isStoppage), BRAND),
+        part('Walkover', 'Walkovers', totals.walkovers, GRAY),
+        part('Other', 'Other', endedBy((r) => !isDecision(r) && !isStoppage(r) && !/walkover/i.test(r.method)), [20, 148, 136]),
+        part('No winner', 'No winner', noWinner.length, TONES.amber.text),
+        part('Still to box', 'Still to box', totals.pending, [203, 213, 225]),
+      ],
+    },
   })
 
-  const no = { title: 'Bout', width: 14, align: 'center' }
-  const weightColumn = { title: 'Weight', width: 33, align: 'center' }
+  const no = { title: 'Bout', width: 13, align: 'center' }
+  const weightColumn = { title: 'Weight', width: 32, align: 'center' }
 
   if (won.length) {
-    // The points column is there only when judges' points were recorded.
-    const scored = won.some((r) => r.scores.length)
-    const [boxerW, resultW, loserW] = scored ? [51, 32, 44] : [58, 35, 54]
-    report.table({
-      heading: 'Results',
-      note: bouts(won.length),
-      columns: [no, { title: 'Winner', width: boxerW, tint: GREEN_TINT }, { title: 'Result', width: resultW, align: 'center' }, ...(scored ? [{ title: 'Points', width: 20, align: 'center' }] : []), { title: 'Loser', width: loserW }, weightColumn],
-      rows: won.map((r) => [number(r.number), boxer(r.winner), outcome(r, TONES.green), ...(scored ? [points(r)] : []), boxer(r.loser, true), weight(r)]),
-    })
+    report.table(boutTable(won, 'Results', TONES.green))
     const used = [...new Set(won.map((r) => r.method.toUpperCase()))].filter((m) => MEANINGS[m])
     report.footnote([
       'Red and blue tiles show each boxer\'s corner.',
-      scored && 'Points: one line for each judge, winner\'s points first.',
-      won.some((r) => r.scores.some((s) => s.level)) && '* Level on points, decided by that judge\'s choice.',
+      panelLine(won),
+      won.some((r) => r.scores.some((s) => s.level)) && '* Level on points, this boxer was that judge\'s choice.',
       ...used.map((m) => `${m}: ${MEANINGS[m]}.`),
     ].filter(Boolean).join('  '))
   }
 
-  // Draws and no contests: nobody belongs under Winner or Loser.
-  const corners = (width) => [{ title: 'Red corner', width }, { title: 'Blue corner', width }]
-  if (noWinner.length) {
-    const [red, blue] = corners(56)
-    report.table({
-      heading: 'No winner',
-      note: bouts(noWinner.length),
-      columns: [no, red, { title: 'Result', width: 35, align: 'center' }, blue, weightColumn],
-      rows: noWinner.map((r) => [number(r.number), boxer(r.red), outcome(r, TONES.amber), boxer(r.blue), weight(r)]),
-    })
-  }
+  // Draws and no contests: red corner on top, and nobody marked as winner.
+  if (noWinner.length) report.table(boutTable(noWinner, 'No winner', TONES.amber))
 
   if (pending.length) {
-    const [red, blue] = corners(68)
+    const [red, blue] = ['Red corner', 'Blue corner'].map((title) => ({ title, width: 69 }))
     report.table({
       heading: 'Still to box',
       note: bouts(pending.length),
@@ -118,7 +159,7 @@ export async function buildResultsPdf({ event, bouts: card }) {
     report.table({
       heading: 'Byes',
       note: 'No opponent in this draw',
-      columns: [no, { title: 'Boxer', width: 147 }, weightColumn],
+      columns: [no, { title: 'Boxer', width: 149 }, weightColumn],
       rows: byes.map((r) => [number(r.number), boxer(r.red || r.blue), weight(r)]),
     })
   }
@@ -128,24 +169,29 @@ export async function buildResultsPdf({ event, bouts: card }) {
     const count = (n, color) => ({ lines: [{ text: String(n), size: 11.5, style: 'bold', color }] })
     report.table({
       heading: 'Club standings',
-      note: 'Share of bouts won',
+      note: 'Win rate: share of bouts won',
       rowHeight: 11,
       columns: [
-        { title: 'Rank', width: 14, align: 'center' },
-        { title: 'Club', width: 82 },
-        { title: 'Won', width: 20, align: 'center' },
-        { title: 'Lost', width: 20, align: 'center' },
-        { title: '', width: 58 },
+        { title: 'Rank', width: 13, align: 'center' },
+        { title: 'Club', width: 78 },
+        { title: 'Bouts', width: 17, align: 'center' },
+        { title: 'Won', width: 17, align: 'center' },
+        { title: 'Lost', width: 17, align: 'center' },
+        { title: 'Win rate', width: 52 },
       ],
-      rows: clubs.map((c, i) => [
-        number(i + 1),
+      rows: clubs.map((c) => [
+        // Clubs with the same record share a rank.
+        number(clubs.findIndex((o) => o.wins === c.wins && o.losses === c.losses) + 1),
         { lines: [{ text: c.name, size: 11, style: 'bold', color: INK }] },
+        count(c.wins + c.losses, SLATE),
         count(c.wins, TONES.green.text),
         count(c.losses, GRAY),
         { bar: c.wins / (c.wins + c.losses) },
       ]),
     })
   }
+
+  if (totals.decided && !totals.pending) report.signatures('Confirmed by', ['Chief official', 'Event organiser'])
 
   return report.finish('results')
 }
