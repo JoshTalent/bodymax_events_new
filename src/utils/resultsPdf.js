@@ -37,7 +37,7 @@ const outcome = (r, tone) => {
   const votes = kind ? r.verdict.replace('Judges', 'Decision') || 'Decision' : r.verdict
   return {
     lines: [
-      { text: kind || r.method, size: 10.5, style: 'bold', color: tone.text, pill: tone.soft },
+      { text: kind || r.method, size: 11.5, style: 'bold', color: tone.text },
       r.round && { text: `Round ${r.round}`, size: 9.5, color: SLATE },
       votes && { text: votes, size: 9.5, style: 'bold', color: SLATE },
       r.knockdowns && { text: `Knockdowns ${r.knockdowns}`, size: 9, color: GRAY },
@@ -69,11 +69,10 @@ function boutTable(rows, heading, tone) {
       const pair = won ? [{ ...r.winner, won }, { ...r.loser, quiet: true }] : [r.red, r.blue]
       return [
         number(r.number),
-        { pair, tint: won },
+        { pair },
         ...Array.from({ length: judges }, (_, i) => {
           const s = r.scores[i]
           return {
-            tint: won,
             marks: s ? s.pair.map((n, k) => ({ text: n + (s.level && s.choice === k ? '*' : ''), best: n > s.pair[1 - k] || (s.level && s.choice === k) })) : [],
           }
         }),
@@ -135,7 +134,7 @@ export async function buildResultsPdf({ event, bouts: card }) {
     report.table(boutTable(won, 'Results', TONES.green))
     const used = [...new Set(won.map((r) => r.method.toUpperCase()))].filter((m) => MEANINGS[m])
     report.footnote([
-      'Red and blue tiles show each boxer\'s corner.',
+      'Red and blue circles show each boxer\'s corner.',
       panelLine(won),
       won.some((r) => r.scores.some((s) => s.level)) && '* Level on points, this boxer was that judge\'s choice.',
       ...used.map((m) => `${m}: ${MEANINGS[m]}.`),

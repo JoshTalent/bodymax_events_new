@@ -6,14 +6,13 @@ import { fitText, loadLogo } from './fightCardPdf.js'
 // code only says what goes where.
 
 const INK = [15, 23, 42]
-const NAVY = [30, 41, 59]
 const SLATE = [51, 65, 85]
 const GRAY = [100, 116, 139]
 const PALE = [203, 213, 225]
 const LINE = [226, 232, 240]
 const WHITE = [255, 255, 255]
 const ORANGE = [196, 106, 6] // clubs and kg ranges, as on the fight card
-const WIN_TINT = [240, 253, 246]
+const HEAD = [244, 246, 249]
 const GREEN = [4, 120, 87]
 const AMBER = [180, 83, 9]
 const RED = [220, 38, 38]
@@ -55,7 +54,7 @@ export async function createReport({ event, label, status, facts, summary }) {
   }
 
   // ---------- First page heading ----------
-  cornerLine(0, 2)
+  cornerLine(0, 1.4)
   if (logo) doc.addImage(logo.dataUrl, logo.format, M, 7, 17 * logo.ratio, 17)
   type(19, 'bold')
   doc.text(label, pageW - M, 14.5, { align: 'right' })
@@ -63,26 +62,28 @@ export async function createReport({ event, label, status, facts, summary }) {
   doc.text(status.text, pageW - M, 21.5, { align: 'right' })
 
   const bandY = 29
+  const pad = 7
+  const innerW = contentW - pad * 2
   type(23, 'bold')
-  const title = doc.splitTextToSize(event?.name || 'Event', contentW - 4).slice(0, 4)
-  const factsY = bandY + 14 + title.length * 9
+  const title = doc.splitTextToSize(event?.name || 'Event', innerW).slice(0, 4)
+  const factsY = bandY + 15 + title.length * 9
   // Each fact gets the room its text needs; equal columns if that is too much.
   type(11, 'bold')
   const needs = facts.map(([name, value]) => Math.max(doc.getTextWidth(value), doc.getTextWidth(name)) + 6)
-  const spare = (contentW - needs.reduce((n, w) => n + w, 0)) / Math.max(1, facts.length)
-  const factW = needs.map((w) => (spare >= 0 ? w + spare : contentW / facts.length))
-  const factX = factW.map((_, i) => M + factW.slice(0, i).reduce((n, w) => n + w, 0))
+  const spare = (innerW - needs.reduce((n, w) => n + w, 0)) / Math.max(1, facts.length)
+  const factW = needs.map((w) => (spare >= 0 ? w + spare : innerW / facts.length))
+  const factX = factW.map((_, i) => M + pad + factW.slice(0, i).reduce((n, w) => n + w, 0))
   const factLines = facts.map(([, value], i) => doc.splitTextToSize(value, factW[i] - 5).slice(0, 3))
   const bandH = factsY - bandY + 5 + Math.max(0, ...factLines.map((l) => l.length)) * 4.8 + 3
 
   doc.setFillColor(...INK)
-  doc.rect(0, bandY, pageW, bandH, 'F')
+  doc.roundedRect(M, bandY, contentW, bandH, 4, 4, 'F')
   type(23, 'bold', WHITE)
-  title.forEach((line, i) => doc.text(line, M, bandY + 12 + i * 9))
+  title.forEach((line, i) => doc.text(line, M + pad, bandY + 13 + i * 9))
   if (facts.length) {
     doc.setDrawColor(...SLATE)
     doc.setLineWidth(0.25)
-    doc.line(M, factsY - 6, pageW - M, factsY - 6)
+    doc.line(M + pad, factsY - 6, pageW - M - pad, factsY - 6)
   }
   facts.forEach(([name], i) => {
     const x = factX[i]
@@ -109,10 +110,10 @@ export async function createReport({ event, label, status, facts, summary }) {
     parts.forEach((p) => {
       const w = (room * p.count) / total
       doc.setFillColor(...p.color)
-      doc.rect(x, y, w, 4.5, 'F')
+      doc.roundedRect(x, y, w, 3, Math.min(1.5, w / 2), 1.5, 'F')
       x += w + gap
     })
-    y += 13
+    y += 12
     const partW = contentW / Math.max(4, parts.length)
     parts.forEach((p, i) => {
       const px = M + i * partW
@@ -120,7 +121,7 @@ export async function createReport({ event, label, status, facts, summary }) {
       doc.text(String(p.count), px, y)
       const after = px + doc.getTextWidth(String(p.count)) + 2.5
       doc.setFillColor(...p.color)
-      doc.rect(after, y - 2.5, 2.5, 2.5, 'F')
+      doc.circle(after + 1.2, y - 1.3, 1.2, 'F')
       type(10, 'normal', SLATE)
       doc.text(p.name, after + 4, y - 0.1)
     })
@@ -143,8 +144,8 @@ export async function createReport({ event, label, status, facts, summary }) {
     doc.text(label, pageW - M, 10.3, { align: 'right' })
     type(11, 'bold')
     doc.text(fitText(doc, event?.name || 'Event', pageW - M - labelW - 6 - x), x, 10.3)
-    doc.setDrawColor(...INK)
-    doc.setLineWidth(0.5)
+    doc.setDrawColor(...PALE)
+    doc.setLineWidth(0.25)
     doc.line(M, 16, pageW - M, 16)
   }
 
@@ -173,7 +174,7 @@ export async function createReport({ event, label, status, facts, summary }) {
     }
     return (c.lines || []).filter((l) => l?.text)
   }
-  const heightOf = (lines) => lines.reduce((h, l) => h + l.size * STEP + (l.pill ? 2.2 : 0), 0)
+  const heightOf = (lines) => lines.reduce((h, l) => h + l.size * STEP, 0)
 
   // Two boxers in one cell, one above the other.
   const wonW = 11
@@ -186,28 +187,18 @@ export async function createReport({ event, label, status, facts, summary }) {
       ...club.lines.map((text) => ({ text, size: club.size, color: ORANGE })),
     ]
   }
-  const halves = (pair, width) => pair.map((b) => Math.max(11, heightOf(half(b, width)) + 3.4))
+  const halves = (pair, width) => pair.map((b) => Math.max(11.5, heightOf(half(b, width)) + 3.4))
 
   // The upper boxer's part of a bout; the points use the same split, so each
   // boxer's points stay level with their name.
   const splitAt = (row, height) => (height * row[0]) / (row[0] + row[1])
-  const drawTint = (c, { x, y: top, width }, cut) => {
-    if (c.tint) {
-      doc.setFillColor(...WIN_TINT)
-      doc.rect(x, top + 0.15, width + 0.05, cut - 0.15, 'F')
-    }
-    doc.setDrawColor(...LINE)
-    doc.setLineWidth(0.2)
-    doc.line(x, top + cut, x + width, top + cut)
-  }
   const drawPair = (c, cell) => {
     const { x, y: top, width, height } = cell
     const cut = splitAt(c.split, height)
-    drawTint(c, cell, cut)
     c.pair.forEach((b, i) => {
       const mid = i ? top + cut + (height - cut) / 2 : top + cut / 2
       doc.setFillColor(...(b.corner === 'red' ? RED : BLUE))
-      doc.roundedRect(x + 3, mid - PAIR_TILE / 2, PAIR_TILE, PAIR_TILE, 1.2, 1.2, 'F')
+      doc.roundedRect(x + 3, mid - PAIR_TILE / 2, PAIR_TILE, PAIR_TILE, PAIR_TILE / 2, PAIR_TILE / 2, 'F')
       type(9, 'bold', WHITE)
       doc.text(initials(b.name), x + 3 + PAIR_TILE / 2, mid + 1.15, { align: 'center' })
       const lines = half(b, width)
@@ -218,9 +209,9 @@ export async function createReport({ event, label, status, facts, summary }) {
         at += l.size * STEP
       }
       if (b.won) {
-        doc.setFillColor(...GREEN)
-        doc.roundedRect(x + width - wonW, mid - 2.6, wonW - 1.5, 5.2, 1, 1, 'F')
-        type(8.5, 'bold', WHITE)
+        doc.setFillColor(...TONES.green.soft)
+        doc.roundedRect(x + width - wonW, mid - 2.6, wonW - 1.5, 5.2, 2.6, 2.6, 'F')
+        type(8.5, 'bold', GREEN)
         doc.text('Won', x + width - (wonW + 1.5) / 2, mid + 1.05, { align: 'center' })
       }
     })
@@ -228,7 +219,6 @@ export async function createReport({ event, label, status, facts, summary }) {
   const drawMarks = (c, cell) => {
     const { x, y: top, width, height } = cell
     const cut = splitAt(c.split, height)
-    drawTint(c, cell, cut)
     c.marks.forEach((m, i) => {
       if (!m) return
       type(11, m.best ? 'bold' : 'normal', m.best ? INK : GRAY)
@@ -250,7 +240,7 @@ export async function createReport({ event, label, status, facts, summary }) {
       const tileY = mid - TILE / 2
       const base = c.boxer.corner === 'red' ? RED : BLUE
       doc.setFillColor(...base)
-      doc.roundedRect(left, tileY, TILE, TILE, 2, 2, 'F')
+      doc.roundedRect(left, tileY, TILE, TILE, TILE / 2, TILE / 2, 'F')
       type(9.5, 'bold', WHITE)
       doc.text(initials(c.boxer.name), left + TILE / 2, mid + 1.2, { align: 'center' })
       left += TILE + 3
@@ -259,37 +249,29 @@ export async function createReport({ event, label, status, facts, summary }) {
     const maxW = c.boxer ? x + width - 2 - left : width - 5
     let at = mid - heightOf(lines) / 2
     for (const l of lines) {
-      const lineH = l.size * STEP + (l.pill ? 2.2 : 0)
+      const lineH = l.size * STEP
       type(l.size, l.style, l.color)
       const w = doc.getTextWidth(l.text)
-      const room = maxW - (l.pill ? 4 : 0)
       // A hair under the exact fit, or rounding makes fitText cut the text.
-      if (w > room) doc.setFontSize(Math.max(7.5, (l.size * room * 0.99) / w))
-      const text = fitText(doc, l.text, room)
+      if (w > maxW) doc.setFontSize(Math.max(7.5, (l.size * maxW * 0.99) / w))
+      const text = fitText(doc, l.text, maxW)
       const base = at + lineH / 2 + l.size * 0.125
-      if (l.pill) {
-        const pw = doc.getTextWidth(text) + 6
-        doc.setFillColor(...l.pill)
-        doc.roundedRect(x + width / 2 - pw / 2, at + 0.1, pw, lineH - 0.6, 1.8, 1.8, 'F')
-        doc.text(text, x + width / 2, base - 0.2, { align: 'center' })
-      } else {
-        doc.text(text, center ? x + width / 2 : left, base, center ? { align: 'center' } : undefined)
-      }
+      doc.text(text, center ? x + width / 2 : left, base, center ? { align: 'center' } : undefined)
       at += lineH
     }
     if (c.bar !== undefined) {
       const w = width - 17
       doc.setFillColor(...LINE)
-      doc.rect(x + 3, mid - 1.25, w, 2.5, 'F')
+      doc.roundedRect(x + 3, mid - 1, w, 2, 1, 1, 'F')
       doc.setFillColor(...GREEN)
-      if (c.bar > 0) doc.rect(x + 3, mid - 1.25, w * c.bar, 2.5, 'F')
+      if (c.bar > 0) doc.roundedRect(x + 3, mid - 1, Math.max(2, w * c.bar), 2, 1, 1, 'F')
       type(10.5, 'bold', INK)
       doc.text(`${Math.round(c.bar * 100)}%`, x + width - 2, mid + 1.3, { align: 'right' })
     }
   }
 
   // ---------- Tables ----------
-  // columns: [{ title, width, align, tint }]; rows: arrays of cell objects.
+  // columns: [{ title, width, align }]; rows: arrays of cell objects.
   const table = ({ heading, note, columns, rows: given, rowHeight = 16 }) => {
     // Every cell of a bout shares the height split between its two boxers.
     const rows = given.map((row) => {
@@ -324,7 +306,7 @@ export async function createReport({ event, label, status, facts, summary }) {
       theme: 'plain',
       tableWidth: contentW,
       styles: { font: 'helvetica', cellPadding: 0, lineColor: LINE, lineWidth: { bottom: 0.25 } },
-      headStyles: { fillColor: NAVY, textColor: WHITE, fontStyle: 'bold', fontSize: 9.5, valign: 'middle', minCellHeight: 9, cellPadding: { left: 1.5, right: 1.5 }, lineWidth: 0 },
+      headStyles: { fillColor: HEAD, textColor: SLATE, fontStyle: 'bold', fontSize: 9.5, valign: 'middle', minCellHeight: 9, cellPadding: { left: 1.5, right: 1.5 }, lineWidth: 0 },
       columnStyles: Object.fromEntries(columns.map((c, i) => [i, { cellWidth: c.width }])),
       rowPageBreak: 'avoid',
       didDrawCell: (d) => {
