@@ -10,6 +10,7 @@ import { Empty, Spinner } from '../../components/Loading.jsx'
 import { ConsoleSkeleton, LoadError, SyncIndicator, HeroBackdrop, KpiTile, MilestoneTimeline, OverflowMenu, ConsoleTabs, Section } from '../../components/Console.jsx'
 import { StatusBadge, Badge } from '../../components/Badge.jsx'
 import { Modal } from '../../components/Modal.jsx'
+import { TransferBoxersModal } from '../../components/TransferBoxersModal.jsx'
 import { Input, Select, Textarea } from '../../components/Field.jsx'
 import TagInput from '../../components/TagInput.jsx'
 import WeightClassEditor from '../../components/WeightClassEditor.jsx'
@@ -165,6 +166,8 @@ export default function EventDetail() {
   const [clubForm, setClubForm] = useState({ name: '', contactName: '', contactEmail: '', contactPhone: '', address: '' })
   const [clubSaving, setClubSaving] = useState(false)
   const [renameGroup, setRenameGroup] = useState(null)
+  const [transferKey, setTransferKey] = useState(null)
+  const [sameClub, setSameClub] = useState(null) // { name, bouts } after a transfer
   const [renameValue, setRenameValue] = useState('')
   const [renaming, setRenaming] = useState(false)
 
@@ -1551,6 +1554,18 @@ export default function EventDetail() {
             </div>
           </div>
 
+          {sameClub && (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <p className="min-w-0 flex-1 basis-60 text-sm text-amber-900">
+                <strong>{sameClub.name}</strong> now has its own boxers against each other in {sameClub.bouts.length === 1 ? 'bout' : 'bouts'} {sameClub.bouts.join(', ')}.
+              </p>
+              <div className="flex gap-2">
+                <Button size="sm" variant="secondary" onClick={() => setSameClub(null)}>Dismiss</Button>
+                <Button size="sm" onClick={() => navigate(`/app/events/${id}/draws`)}>Open draw</Button>
+              </div>
+            </div>
+          )}
+
           {clubGroups.length === 0 ? (
             <Card>
               <Empty title="No clubs in this event yet" message="Assign a club first, then enter its boxers into the event." />
@@ -1594,6 +1609,12 @@ export default function EventDetail() {
                         <p className="flex items-center gap-1.5 truncate"><Icon name="pulse" className="h-3.5 w-3.5 shrink-0 text-slate-400" />{g.club.contactPhone}</p>
                       )}
                     </div>
+                  )}
+
+                  {canManage && g.boxers.length > 0 && (
+                    <Button size="sm" variant="secondary" className="mt-3 w-full" onClick={() => setTransferKey(g.key)}>
+                      Transfer boxers
+                    </Button>
                   )}
 
                   <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
@@ -2079,6 +2100,19 @@ export default function EventDetail() {
           </p>
         </form>
       </Modal>
+
+      <TransferBoxersModal
+        eventId={id}
+        group={clubGroups.find((g) => g.key === transferKey)}
+        groups={clubGroups}
+        directory={directory}
+        onClose={() => setTransferKey(null)}
+        onDone={(d) => {
+          setTransferKey(null)
+          setSameClub(d.sameClubBouts?.length ? { name: d.name, bouts: d.sameClubBouts } : null)
+          load()
+        }}
+      />
 
       {/* Assign boxer modal */}
       <Modal

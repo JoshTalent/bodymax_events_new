@@ -39,6 +39,7 @@ export default async (event) => {
     }
 
     if (method === 'PATCH') {
+      if (body.transfer) return transferBoxers({ ev, ...body.transfer })
       return renameClub({ ev, clubId, fromName: body.fromName, name: body.name })
     }
 
@@ -102,6 +103,62 @@ export default async (event) => {
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+
+// Move boxers of this event to another club: a club profile (toClubId) or a club
+// that only exists as a name typed on the registration form (toName). The boxer
+// belongs to the new club from now on; entries in other events keep the club
+// they were entered under.
+async function transferBoxers({ ev, registrationIds, toClubId, toName }) {
+  const isId = (v) => /^[a-f0-9]{24}$/i.test(String(v || ''))
+  const ids = Array.isArray(registrationIds) ? [...new Set(registrationIds.map(String))] : []
+  if (!ids.length || !ids.every(isId)) return errorResponse({ message: 'Choose at least one boxer', status: 400 })
+
+  const entries = await Registration.find({ eventId: ev._id }).populate({ path: 'boxerId', select: 'clubId clubName' }).lean()
+  const chosen = new Set(ids)
+  const moving = entries.filter((r) => chosen.has(String(r._id)) && r.boxerId)
+  if (moving.length !== ids.length) {
+    return errorResponse({ message: 'Some of these boxers are no longer in this event. Refresh and try again.', status: 409 })
+  }
+
+  let club = null
+  let members = []
+  if (toClubId) {
+    club = isId(toClubId) ? await Club.findById(toClubId).lean() : null
+    if (!club) return errorResponse({ message: 'Club not found', status: 404 })
+    members = entries.filter((r) => String(r.boxerId?.clubId || '') === String(club._id))
+  } else {
+    if (!String(toName || '').trim()) return errorResponse({ message: 'Choose the new club', status: 400 })
+    members = entries.filter((r) => r.boxerId && !r.boxerId.clubId && sameName(r.boxerId.clubName || r.clubName, toName))
+    if (!members.length) return errorResponse({ message: 'Club not found in this event', status: 404 })
+  }
+  const name = club ? club.name : members[0].boxerId.clubName || members[0].clubName
+
+  const already = new Set(members.map((r) => String(r._id)))
+  const moved = moving.filter((r) => !already.has(String(r._id)))
+  if (!moved.length) return errorResponse({ message: `Already in ${name}`, status: 400 })
+
+  // Messages about these boxers should reach the new club, when we know how.
+  const contact = {}
+  const whatsapp = members.find((r) => r.whatsapp)?.whatsapp || club?.contactPhone
+  const email = members.find((r) => r.email)?.email || club?.contactEmail
+  if (whatsapp) contact.whatsapp = whatsapp
+  if (email) contact.email = email
+
+  await Boxer.updateMany({ _id: { $in: moved.map((r) => r.boxerId._id) } }, { $set: { clubId: club?._id || null, clubName: name } })
+  await Registration.updateMany({ _id: { $in: moved.map((r) => r._id) } }, { $set: { clubName: name, ...contact } })
+  if (club) await Event.updateOne({ _id: ev._id }, { $addToSet: { clubIds: club._id } })
+
+  // Bouts still to box that now put two boxers of this club against each other.
+  const team = [...already, ...moved.map((r) => String(r._id))]
+  const clashes = await Bout.find({
+    eventId: ev._id,
+    status: { $nin: ['completed', 'walkover', 'cancelled'] },
+    boxerAId: { $in: team },
+    boxerBId: { $in: team },
+  }).select('boutNumber').sort({ boutNumber: 1 }).lean()
+
+  return success({ moved: moved.length, name, sameClubBouts: clashes.map((b) => b.boutNumber) })
+}
 
 // Rename a club as it appears in this event. The club name is stored on the
 // Club profile, on each Boxer and on each Registration, so all three are kept
