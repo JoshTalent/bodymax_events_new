@@ -117,11 +117,11 @@ export async function createReport({ event, label, status, facts, summary }) {
   }
 
   // Starts a new page when the next block needs more room than is left.
-  const room = (needed) => {
+  const room = (needed, top = 26) => {
     if (y + needed <= pageH - 18) return
     doc.addPage()
     continuation()
-    y = 26
+    y = top
   }
 
   // ---------- One bar, split into parts ----------
@@ -159,62 +159,185 @@ export async function createReport({ event, label, status, facts, summary }) {
     y += 13
   }
 
-  // ---------- Bar graph: one row for each label ----------
-  // rows: [{ label, sub, parts: [{ value, color }] }]
-  const bars = ({ heading, note, rows, legend = [] }) => {
-    const labelW = 62
-    const barX = M + labelW + 4
-    const most = Math.max(1, ...rows.map((r) => r.parts.reduce((n, p) => n + p.value, 0)))
-    const full = pageW - M - 10 - barX
-    type(10, 'bold')
-    const sized = rows.map((r) => {
-      const lines = doc.splitTextToSize(r.label, labelW)
-      return { ...r, lines, h: Math.max(8, lines.length * 4.4 + (r.sub ? 4.2 : 0) + 3) }
+  // ---------- Graph panels, two side by side ----------
+  // Each panel has a heading, a note and either `ring` parts
+  // [{ name, count, percent, color }] or bar `rows`
+  // [{ label, sub, parts: [{ value, color }] }] with an optional `legend`.
+  const PANEL_GAP = 5
+  const PAD = 6
+  const RING = 32
+  const MOST_ROWS = 14 // more than this and the panel takes the full width
+
+  const pill = (x, top, w, h, color) => {
+    doc.setFillColor(...color)
+    doc.roundedRect(x, top, w, h, Math.min(w, h) / 2, Math.min(w, h) / 2, 'F')
+  }
+
+  const barRows = (panel, width) => {
+    const columns = panel.wide ? 2 : 1
+    const colW = (width - PAD * 2 - (columns - 1) * 10) / columns
+    const rows = panel.rows.map((r) => {
+      type(9.5, 'bold')
+      const text = r.sub ? `${r.label}  ` : r.label
+      const subW = r.sub ? doc.getTextWidth(r.sub) : 0
+      const oneLine = doc.getTextWidth(text) + subW <= colW - 12
+      const lines = oneLine ? [r.label] : doc.splitTextToSize(r.label, colW - 12)
+      return { ...r, lines, subX: oneLine ? doc.getTextWidth(text) : 0, h: (lines.length + (r.sub && !oneLine ? 1 : 0)) * 4.2 + 6 }
     })
-    const height = sized.reduce((n, r) => n + r.h, 0) + 8 + (legend.length > 1 ? 7 : 0)
-    // Kept on one page when it fits on one.
-    room(height <= pageH - 44 ? height : 50)
-    type(14, 'bold')
-    doc.text(heading, M, y)
-    type(10, 'normal', GRAY)
-    doc.text(note, pageW - M, y, { align: 'right' })
-    y += 5
-    if (legend.length > 1) {
-      let x = barX
-      legend.forEach((l) => {
-        doc.setFillColor(...l.color)
-        doc.circle(x + 1.2, y + 0.9, 1.2, 'F')
-        type(10, 'normal', SLATE)
-        doc.text(l.name, x + 4, y + 2.1)
-        x += doc.getTextWidth(l.name) + 11
-      })
-      y += 6
+    const each = Math.ceil(rows.length / columns)
+    const cols = Array.from({ length: columns }, (_, k) => rows.slice(k * each, (k + 1) * each))
+    return { cols, colW, height: Math.max(...cols.map((l) => l.reduce((n, r) => n + r.h, 0))) }
+  }
+
+  const legendH = (panel) => (panel.legend?.length > 1 ? 7 : 0)
+  const panelHeight = (panel, width) => 16 + legendH(panel) + (panel.ring ? Math.max(RING, panel.ring.length * 7.5) + 4 : barRows(panel, width).height) + 3
+
+  const drawRing = (panel, x, top, width, height) => {
+    const total = panel.ring.reduce((n, p) => n + p.count, 0)
+    const mid = top + height / 2
+    const cx = x + PAD + RING / 2
+    const thick = 4.6
+    const radius = (RING - thick) / 2
+    const shown = panel.ring.filter((p) => p.count)
+    const gap = 0.045
+    let from = -Math.PI / 2
+    doc.setLineWidth(thick)
+    doc.setLineJoin('round')
+    if (shown.length === 1) {
+      // Two filled circles: an outline would show where it joins.
+      doc.setFillColor(...shown[0].color)
+      doc.circle(cx, mid, radius + thick / 2, 'F')
+      doc.setFillColor(...WHITE)
+      doc.circle(cx, mid, radius - thick / 2, 'F')
     }
-    sized.forEach((r) => {
-      room(r.h)
-      const mid = y + r.h / 2
-      const textH = r.lines.length * 4.4 + (r.sub ? 4.2 : 0)
-      type(10, 'bold', INK)
-      r.lines.forEach((line, i) => doc.text(line, M, mid - textH / 2 + 3.3 + i * 4.4))
-      if (r.sub) {
-        type(9, 'bold', ORANGE)
-        doc.text(r.sub, M, mid - textH / 2 + 3.2 + r.lines.length * 4.4)
-      }
-      const parts = r.parts.filter((p) => p.value)
-      const total = parts.reduce((n, p) => n + p.value, 0)
-      const gap = 0.6
-      let x = barX
-      parts.forEach((p) => {
-        const w = Math.max(1, (full * p.value) / most - gap)
-        doc.setFillColor(...p.color)
-        doc.rect(x, mid - 2, w, 4, 'F')
-        x += w + gap
+    for (const p of shown.length > 1 ? shown : []) {
+      const sweep = (p.count / total) * Math.PI * 2
+      const start = from + gap
+      const span = Math.max(0.02, sweep - gap * 2)
+      const steps = Math.max(2, Math.ceil(span / 0.04))
+      const at = (k) => [cx + radius * Math.cos(start + (span * k) / steps), mid + radius * Math.sin(start + (span * k) / steps)]
+      const moves = Array.from({ length: steps }, (_, k) => {
+        const [a, b] = [at(k), at(k + 1)]
+        return [b[0] - a[0], b[1] - a[1]]
       })
+      doc.setDrawColor(...p.color)
+      doc.lines(moves, ...at(0), [1, 1], 'S', false)
+      from += sweep
+    }
+    type(16, 'bold', INK)
+    doc.text(String(panel.center), cx, mid + (panel.centerNote ? 1 : 2), { align: 'center' })
+    if (panel.centerNote) {
+      type(8, 'normal', GRAY)
+      doc.text(panel.centerNote, cx, mid + 5, { align: 'center' })
+    }
+    const lx = x + PAD + RING + 8
+    const right = Math.min(x + width - PAD, lx + 70)
+    let ly = mid - (panel.ring.length * 7.5) / 2 + 3.75
+    for (const p of panel.ring) {
+      doc.setFillColor(...p.color)
+      doc.circle(lx + 1.1, ly, 1.1, 'F')
+      type(9.5, 'normal', SLATE)
+      doc.text(p.name, lx + 4.4, ly + 1.2)
+      type(9, 'normal', GRAY)
+      doc.text(`${p.percent}%`, right, ly + 1.2, { align: 'right' })
       type(10.5, 'bold', INK)
-      doc.text(String(total), x + 1.6, mid + 1.4)
-      y += r.h
+      doc.text(String(p.count), right - 11, ly + 1.2, { align: 'right' })
+      ly += 7.5
+    }
+  }
+
+  const drawBars = (panel, x, top, width) => {
+    const { cols, colW } = barRows(panel, width)
+    const most = panel.most || Math.max(1, ...panel.rows.map((r) => r.parts.reduce((n, p) => n + p.value, 0)))
+    cols.forEach((list, k) => {
+      const left = x + PAD + k * (colW + 10)
+      let ry = top
+      for (const r of list) {
+        const parts = r.parts.filter((p) => p.value)
+        const total = parts.reduce((n, p) => n + p.value, 0)
+        type(9.5, 'bold', INK)
+        r.lines.forEach((line, i) => doc.text(line, left, ry + 3 + i * 4.2))
+        doc.text(String(total), left + colW, ry + 3, { align: 'right' })
+        if (r.sub) {
+          type(9.5, 'bold', ORANGE)
+          doc.text(r.sub, left + r.subX, ry + 3 + (r.subX ? 0 : r.lines.length * 4.2))
+        }
+        const barY = ry + r.h - 5
+        pill(left, barY, colW, 2.2, [238, 241, 246])
+        const gap = 0.6
+        const full = (colW * total) / most - gap * Math.max(0, parts.length - 1)
+        let bx = left
+        for (const p of parts) {
+          const w = Math.max(1.2, (full * p.value) / total)
+          pill(bx, barY, w, 2.2, p.color)
+          bx += w + gap
+        }
+        ry += r.h
+      }
     })
-    y += 10
+  }
+
+  const drawPanel = (panel, x, width, height) => {
+    doc.setDrawColor(...LINE)
+    doc.setLineWidth(0.3)
+    doc.roundedRect(x, y, width, height, 3, 3, 'S')
+    type(11.5, 'bold', INK)
+    doc.text(panel.heading, x + PAD, y + 8.5)
+    if (panel.note) {
+      type(9, 'normal', GRAY)
+      doc.text(panel.note, x + width - PAD, y + 8.5, { align: 'right' })
+    }
+    let top = y + 15
+    if (legendH(panel)) {
+      let lx = x + PAD
+      type(9, 'normal', SLATE)
+      for (const l of panel.legend) {
+        doc.setFillColor(...l.color)
+        doc.circle(lx + 1.1, top + 0.6, 1.1, 'F')
+        doc.text(l.name, lx + 3.8, top + 1.7)
+        lx += doc.getTextWidth(l.name) + 9
+      }
+      top += legendH(panel)
+    }
+    if (panel.ring) drawRing(panel, x, top - 2, width, y + height - top - 1)
+    else drawBars(panel, x, top, width)
+  }
+
+  const panels = (heading, list) => {
+    // Long lists take the full width, in more than one panel if needed.
+    const ready = list.flatMap((p) => {
+      if (!p.rows || p.rows.length <= MOST_ROWS) return [p]
+      const most = Math.max(1, ...p.rows.map((r) => r.parts.reduce((n, x) => n + x.value, 0)))
+      const size = 32
+      return Array.from({ length: Math.ceil(p.rows.length / size) }, (_, k) => ({
+        ...p, most, wide: true, heading: k ? `${p.heading} (continued)` : p.heading, rows: p.rows.slice(k * size, (k + 1) * size),
+      }))
+    })
+    const lines = []
+    let open = null
+    for (const p of ready) {
+      if (p.wide) lines.push([p])
+      else if (open) {
+        open.push(p)
+        open = null
+      } else lines.push((open = [p]))
+    }
+    const half = (contentW - PANEL_GAP) / 2
+    lines.forEach((line, i) => {
+      if (line.length === 1) line[0].wide = true
+      const width = line.length === 1 ? contentW : half
+      const height = Math.max(...line.map((p) => panelHeight(p, width)))
+      const title = i ? 0 : 5
+      room(height + title, i ? 21 : 26)
+      if (!i) {
+        type(14, 'bold')
+        doc.text(heading, M, y)
+        y += title
+      }
+      line.forEach((p, k) => drawPanel(p, M + k * (width + PANEL_GAP), width, height))
+      y += height + PANEL_GAP
+    })
+    y += 8
   }
 
   segments(summary)
@@ -241,6 +364,10 @@ export async function createReport({ event, label, status, facts, summary }) {
         ...n.lines.map((text) => ({ text, size: n.size, style: 'bold', color: c.quiet ? SLATE : INK })),
         ...(club ? clubText.lines.map((text) => ({ text, size: clubText.size, color: ORANGE })) : []),
       ]
+    }
+    if (c.name) {
+      const n = nameLines(c.name, 11, width - 5.5)
+      return n.lines.map((text) => ({ text, size: n.size, style: 'bold', color: INK }))
     }
     return (c.lines || []).filter((l) => l?.text)
   }
@@ -446,5 +573,5 @@ export async function createReport({ event, label, status, facts, summary }) {
     return { doc, fileName: `${filePrefix}-${slug || 'event'}.pdf` }
   }
 
-  return { table, segments, bars, footnote, signatures, finish }
+  return { table, panels, footnote, signatures, finish }
 }

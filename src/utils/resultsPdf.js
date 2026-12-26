@@ -145,7 +145,7 @@ export function clubTable(clubs) {
       return [
         // Clubs with the same record share a rank.
         number(fought ? clubs.findIndex((o) => o.wins === c.wins && o.losses === c.losses) + 1 : '-'),
-        { lines: [{ text: c.name, size: 11, style: 'bold', color: INK }] },
+        { name: c.name },
         withBoxers && count(c.boxers, SLATE),
         count(fought, SLATE),
         count(c.wins, TONES.green.text),

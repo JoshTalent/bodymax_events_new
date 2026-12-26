@@ -1,4 +1,4 @@
-import { eventReport } from './eventReport.js'
+import { eventReport, shares } from './eventReport.js'
 import { fmtLongDate } from './fightCardPdf.js'
 import { TONES, createReport } from './pdfReport.js'
 import { boutTable, clubTable, endings, resultsNote } from './resultsPdf.js'
@@ -13,6 +13,13 @@ const RED = [220, 38, 38]
 const REST = [203, 213, 225]
 
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+// Ring parts with their percentages; the optional ones only when not empty.
+const ring = (parts, optional = []) => {
+  const all = [...parts, ...optional.filter((p) => p.count)]
+  const percents = shares(all.map((p) => p.count))
+  return all.map((p, i) => ({ ...p, percent: percents[i] }))
+}
 
 export async function buildEventReportPdf({ event, registrations, bouts }) {
   const r = eventReport({ event, registrations, bouts })
@@ -36,21 +43,24 @@ export async function buildEventReportPdf({ event, registrations, bouts }) {
     summary: endings(r.rows),
   })
 
-  const fought = r.clubs.some((c) => c.rank)
-  if (r.clubs.length && fought) report.table(clubTable(r.clubs))
-  if (r.clubs.length) {
-    report.bars({
-      heading: 'Boxers from each club',
-      note: count(r.boxers, 'boxer'),
-      rows: [...r.clubs].sort((a, b) => b.boxers - a.boxers).filter((c) => c.boxers).map((c) => ({ label: c.name, parts: [{ value: c.boxers, color: BLUE }] })),
-    })
-  }
+  if (r.clubs.some((c) => c.rank)) report.table(clubTable(r.clubs))
 
-  if (r.classes.length) {
-    report.bars({
-      heading: 'Boxers in each weight class',
-      note: count(r.boxers, 'boxer'),
-      legend: [r.men && { name: 'Men', color: BLUE }, r.women && { name: 'Women', color: AMBER }].filter(Boolean),
+  const boxers = count(r.boxers, 'boxer')
+  const one = (label, value) => ({ label, parts: [{ value, color: BLUE }] })
+  const stoppages = r.rounds.reduce((n, x) => n + x.value, 0)
+  const men = { name: 'Men', count: r.men, color: BLUE }
+  const women = { name: 'Women', count: r.women, color: AMBER }
+
+  report.panels('Event in graphs', [
+    r.clubs.length && {
+      heading: 'Boxers from each club',
+      note: boxers,
+      rows: [...r.clubs].sort((a, b) => b.boxers - a.boxers).filter((c) => c.boxers).map((c) => one(c.name, c.boxers)),
+    },
+    r.classes.length && {
+      heading: 'Weight classes',
+      note: boxers,
+      legend: [men, women].filter((g) => g.count),
       rows: r.classes.map((c) => ({
         label: c.label,
         sub: c.range,
@@ -60,49 +70,39 @@ export async function buildEventReportPdf({ event, registrations, bouts }) {
           { value: c.value - c.men - c.women, color: REST },
         ],
       })),
-    })
-  }
-  if (r.men + r.women) {
-    report.segments({
+    },
+    r.men + r.women && {
       heading: 'Men and women',
-      note: count(r.boxers, 'boxer'),
-      parts: [
-        { name: 'Men', count: r.men, color: BLUE },
-        { name: 'Women', count: r.women, color: AMBER },
-      ],
-    })
-  }
-  if (r.ages.length) {
-    report.bars({ heading: 'Boxers in each age group', note: count(r.boxers, 'boxer'), rows: r.ages.map((a) => ({ label: a.label, parts: [{ value: a.value, color: BLUE }] })) })
-  }
-
-  if (r.weighIn?.total) {
-    report.segments({
+      center: r.boxers,
+      centerNote: r.boxers === 1 ? 'boxer' : 'boxers',
+      ring: ring([men, women], [{ name: 'Not set', count: r.boxers - r.men - r.women, color: REST }]),
+    },
+    r.weighIn?.total && {
       heading: 'Weigh-in',
-      note: `${r.weighIn.weighed} of ${count(r.weighIn.total, 'boxer')} weighed`,
-      parts: [
-        { name: 'Within limit', count: r.weighIn.within, color: GREEN },
-        { name: 'Outside limit', count: r.weighIn.outside, color: AMBER },
-        { name: 'Recorded', count: r.weighIn.recorded, color: BLUE },
-        { name: 'Not weighed', count: r.weighIn.pending, color: REST },
-      ],
-    })
-  }
-
-  if (r.won.length) {
-    report.segments({
+      center: `${r.weighIn.pct}%`,
+      centerNote: 'weighed',
+      ring: ring(
+        [
+          { name: 'Within limit', count: r.weighIn.within, color: GREEN },
+          { name: 'Outside limit', count: r.weighIn.outside, color: AMBER },
+          { name: 'Not weighed', count: r.weighIn.pending, color: REST },
+        ],
+        [{ name: 'Recorded', count: r.weighIn.recorded, color: BLUE }]
+      ),
+    },
+    r.ages.length && { heading: 'Age groups', note: boxers, rows: r.ages.map((a) => one(a.label, a.value)) },
+    r.methods.length && { heading: 'Kinds of result', note: count(totals.decided, 'bout'), rows: r.methods.map((m) => one(m.label, m.value)) },
+    r.won.length && {
       heading: 'Wins by corner',
-      note: count(r.won.length, 'win'),
-      parts: [
+      center: r.won.length,
+      centerNote: r.won.length === 1 ? 'win' : 'wins',
+      ring: ring([
         { name: 'Red corner', count: r.corners.red, color: RED },
         { name: 'Blue corner', count: r.corners.blue, color: BLUE },
-      ],
-    })
-  }
-  if (r.rounds.length) {
-    const stoppages = r.rounds.reduce((n, x) => n + x.value, 0)
-    report.bars({ heading: 'Round of each stoppage', note: count(stoppages, 'stoppage'), rows: r.rounds.map((x) => ({ label: x.label, parts: [{ value: x.value, color: BLUE }] })) })
-  }
+      ]),
+    },
+    r.rounds.length && { heading: 'Round of each stoppage', note: count(stoppages, 'stoppage'), rows: r.rounds.map((x) => one(x.label, x.value)) },
+  ].filter(Boolean))
 
   if (r.won.length) {
     report.table(boutTable(r.won, 'Results', TONES.green))
