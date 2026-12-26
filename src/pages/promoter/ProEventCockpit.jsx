@@ -523,6 +523,14 @@ export default function ProEventCockpit({ event, canManage = false }) {
               <Button
                 variant="secondary"
                 className="h-10 border-white/15 bg-white/10 text-white hover:bg-white/15"
+                onClick={() => navigate(`/app/events/${id}/report`)}
+              >
+                <Icon name="trendUp" className="mr-1.5 h-4 w-4" />
+                Report
+              </Button>
+              <Button
+                variant="secondary"
+                className="h-10 border-white/15 bg-white/10 text-white hover:bg-white/15"
                 onClick={() => {
                   if (!eventData?.public) {
                     toast('Turn on “Show this fight night on the public site” in Edit fight night first', 'error')

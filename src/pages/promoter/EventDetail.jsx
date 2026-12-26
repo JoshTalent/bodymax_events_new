@@ -1096,6 +1096,18 @@ export default function EventDetail() {
                 <Button
                   variant="secondary"
                   size="sm"
+                  className="h-9 border-white/15 bg-white/10 text-white hover:bg-white/15"
+                  onMouseEnter={() => prefetchWorkspace(id, 'draws')}
+                  onClick={() => navigate(`/app/events/${id}/report`)}
+                >
+                  <Icon name="trendUp" className="mr-1.5 h-3.5 w-3.5" />
+                  Report
+                </Button>
+              )}
+              {canManage && (
+                <Button
+                  variant="secondary"
+                  size="sm"
                   className="h-9 border-white text-slate-900 shadow-lg shadow-black/20"
                   onMouseEnter={() => prefetchWorkspace(id, 'draws')}
                   onClick={() => navigate(`/app/events/${id}/draws`)}
@@ -1463,6 +1475,7 @@ export default function EventDetail() {
                   canManage && { icon: 'trophy', tone: 'bg-brand-50 text-brand-600', title: 'Draw room', text: `${boutCount} bouts on the card`, go: () => navigate(`/app/events/${id}/draws`), hover: () => prefetchWorkspace(id, 'draws') },
                   { icon: 'activity', tone: 'bg-indigo-50 text-indigo-600', title: 'Record results', text: `${completedBouts} of ${boutCount} bouts decided`, go: () => navigate(`/app/events/${id}/results`) },
                   canManage && { icon: 'usersPlus', tone: 'bg-emerald-50 text-emerald-600', title: 'Assign boxers', text: `${regs.length} entered · ${pendingCount} awaiting review`, go: openBoxerModal },
+                  canManage && { icon: 'trendUp', tone: 'bg-violet-50 text-violet-600', title: 'Event report', text: 'Club standings and graphs', go: () => navigate(`/app/events/${id}/report`), hover: () => prefetchWorkspace(id, 'draws') },
                   canManage && { icon: 'download', tone: 'bg-amber-50 text-amber-600', title: 'Boxer report', text: 'Download every entry as PDF', go: downloadReport },
                 ].filter(Boolean).map((q) => (
                   <button

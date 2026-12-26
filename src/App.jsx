@@ -23,6 +23,7 @@ const pages = {
   Draws: () => import('./pages/promoter/Draws.jsx'),
   WeighIn: () => import('./pages/promoter/WeighIn.jsx'),
   Results: () => import('./pages/promoter/Results.jsx'),
+  EventReport: () => import('./pages/promoter/EventReport.jsx'),
   Registrations: () => import('./pages/promoter/Registrations.jsx'),
   ProBoxersAdmin: () => import('./pages/promoter/ProBoxersAdmin.jsx'),
   Users: () => import('./pages/promoter/Users.jsx'),
@@ -44,12 +45,13 @@ const EventDetail = lazy(pages.EventDetail)
 const Draws = lazy(pages.Draws)
 const WeighIn = lazy(pages.WeighIn)
 const Results = lazy(pages.Results)
+const EventReport = lazy(pages.EventReport)
 const Registrations = lazy(pages.Registrations)
 const ProBoxersAdmin = lazy(pages.ProBoxersAdmin)
 const Users = lazy(pages.Users)
 const Settings = lazy(pages.Settings)
 
-const CONSOLE_PAGES = ['EventList', 'EventDetail', 'Draws', 'WeighIn', 'Results', 'PromoterDashboard', 'Registrations']
+const CONSOLE_PAGES = ['EventList', 'EventDetail', 'Draws', 'WeighIn', 'Results', 'EventReport', 'PromoterDashboard', 'Registrations']
 
 function usePreloadConsole(user) {
   useEffect(() => {
@@ -107,6 +109,7 @@ export default function App() {
         <Route path="events/:id/weigh-in" element={<WeighIn />} />
         <Route path="events/:id/draws" element={<ProtectedRoute roles={['promoter']}><Draws /></ProtectedRoute>} />
         <Route path="events/:id/results" element={<ProtectedRoute roles={['promoter']}><Results /></ProtectedRoute>} />
+        <Route path="events/:id/report" element={<ProtectedRoute roles={['promoter']}><EventReport /></ProtectedRoute>} />
 
         <Route path="clubs/*" element={<Navigate to="/app/events" replace />} />
         <Route path="pro-boxers" element={<ProtectedRoute roles={['promoter']}><ProBoxersAdmin /></ProtectedRoute>} />

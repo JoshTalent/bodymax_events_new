@@ -95,39 +95,6 @@ export async function createReport({ event, label, status, facts, summary }) {
 
   let y = bandY + bandH + 11
 
-  // ---------- Summary: one bar, split by how the bouts ended ----------
-  type(14, 'bold')
-  doc.text(summary.heading, M, y)
-  type(10, 'normal', GRAY)
-  doc.text(summary.note, pageW - M, y, { align: 'right' })
-  y += 4.5
-  const parts = summary.parts.filter((p) => p.count)
-  const total = parts.reduce((n, p) => n + p.count, 0)
-  if (total) {
-    const gap = 0.8
-    const room = contentW - gap * (parts.length - 1)
-    let x = M
-    parts.forEach((p) => {
-      const w = (room * p.count) / total
-      doc.setFillColor(...p.color)
-      doc.roundedRect(x, y, w, 3, Math.min(1.5, w / 2), 1.5, 'F')
-      x += w + gap
-    })
-    y += 12
-    const partW = contentW / Math.max(4, parts.length)
-    parts.forEach((p, i) => {
-      const px = M + i * partW
-      type(17, 'bold')
-      doc.text(String(p.count), px, y)
-      const after = px + doc.getTextWidth(String(p.count)) + 2.5
-      doc.setFillColor(...p.color)
-      doc.circle(after + 1.2, y - 1.3, 1.2, 'F')
-      type(10, 'normal', SLATE)
-      doc.text(p.name, after + 4, y - 0.1)
-    })
-    y += 13
-  }
-
   const headed = new Set([1])
   const continuation = () => {
     const page = doc.getCurrentPageInfo().pageNumber
@@ -148,6 +115,109 @@ export async function createReport({ event, label, status, facts, summary }) {
     doc.setLineWidth(0.25)
     doc.line(M, 16, pageW - M, 16)
   }
+
+  // Starts a new page when the next block needs more room than is left.
+  const room = (needed) => {
+    if (y + needed <= pageH - 18) return
+    doc.addPage()
+    continuation()
+    y = 26
+  }
+
+  // ---------- One bar, split into parts ----------
+  const segments = ({ heading, note, parts: all }) => {
+    const parts = all.filter((p) => p.count)
+    const total = parts.reduce((n, p) => n + p.count, 0)
+    room(total ? 24 : 6)
+    type(14, 'bold')
+    doc.text(heading, M, y)
+    type(10, 'normal', GRAY)
+    doc.text(note, pageW - M, y, { align: 'right' })
+    y += 4.5
+    if (!total) return
+    const gap = 0.8
+    const barW = contentW - gap * (parts.length - 1)
+    let x = M
+    parts.forEach((p) => {
+      const w = (barW * p.count) / total
+      doc.setFillColor(...p.color)
+      doc.roundedRect(x, y, w, 3, Math.min(1.5, w / 2), 1.5, 'F')
+      x += w + gap
+    })
+    y += 12
+    const partW = contentW / Math.max(4, parts.length)
+    parts.forEach((p, i) => {
+      const px = M + i * partW
+      type(17, 'bold')
+      doc.text(String(p.count), px, y)
+      const after = px + doc.getTextWidth(String(p.count)) + 2.5
+      doc.setFillColor(...p.color)
+      doc.circle(after + 1.2, y - 1.3, 1.2, 'F')
+      type(10, 'normal', SLATE)
+      doc.text(p.name, after + 4, y - 0.1)
+    })
+    y += 13
+  }
+
+  // ---------- Bar graph: one row for each label ----------
+  // rows: [{ label, sub, parts: [{ value, color }] }]
+  const bars = ({ heading, note, rows, legend = [] }) => {
+    const labelW = 62
+    const barX = M + labelW + 4
+    const most = Math.max(1, ...rows.map((r) => r.parts.reduce((n, p) => n + p.value, 0)))
+    const full = pageW - M - 10 - barX
+    type(10, 'bold')
+    const sized = rows.map((r) => {
+      const lines = doc.splitTextToSize(r.label, labelW)
+      return { ...r, lines, h: Math.max(8, lines.length * 4.4 + (r.sub ? 4.2 : 0) + 3) }
+    })
+    const height = sized.reduce((n, r) => n + r.h, 0) + 8 + (legend.length > 1 ? 7 : 0)
+    // Kept on one page when it fits on one.
+    room(height <= pageH - 44 ? height : 50)
+    type(14, 'bold')
+    doc.text(heading, M, y)
+    type(10, 'normal', GRAY)
+    doc.text(note, pageW - M, y, { align: 'right' })
+    y += 5
+    if (legend.length > 1) {
+      let x = barX
+      legend.forEach((l) => {
+        doc.setFillColor(...l.color)
+        doc.circle(x + 1.2, y + 0.9, 1.2, 'F')
+        type(10, 'normal', SLATE)
+        doc.text(l.name, x + 4, y + 2.1)
+        x += doc.getTextWidth(l.name) + 11
+      })
+      y += 6
+    }
+    sized.forEach((r) => {
+      room(r.h)
+      const mid = y + r.h / 2
+      const textH = r.lines.length * 4.4 + (r.sub ? 4.2 : 0)
+      type(10, 'bold', INK)
+      r.lines.forEach((line, i) => doc.text(line, M, mid - textH / 2 + 3.3 + i * 4.4))
+      if (r.sub) {
+        type(9, 'bold', ORANGE)
+        doc.text(r.sub, M, mid - textH / 2 + 3.2 + r.lines.length * 4.4)
+      }
+      const parts = r.parts.filter((p) => p.value)
+      const total = parts.reduce((n, p) => n + p.value, 0)
+      const gap = 0.6
+      let x = barX
+      parts.forEach((p) => {
+        const w = Math.max(1, (full * p.value) / most - gap)
+        doc.setFillColor(...p.color)
+        doc.rect(x, mid - 2, w, 4, 'F')
+        x += w + gap
+      })
+      type(10.5, 'bold', INK)
+      doc.text(String(total), x + 1.6, mid + 1.4)
+      y += r.h
+    })
+    y += 10
+  }
+
+  segments(summary)
 
   // ---------- Cells ----------
   const nameLines = (name, size, maxW, style = 'bold') => {
@@ -376,5 +446,5 @@ export async function createReport({ event, label, status, facts, summary }) {
     return { doc, fileName: `${filePrefix}-${slug || 'event'}.pdf` }
   }
 
-  return { table, footnote, signatures, finish }
+  return { table, segments, bars, footnote, signatures, finish }
 }

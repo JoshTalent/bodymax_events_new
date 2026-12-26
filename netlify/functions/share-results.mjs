@@ -6,6 +6,7 @@ import { getTransport, getFrom, getReplyTo } from './_shared/mailer.js'
 
 const DOCUMENTS = {
   results: { subject: 'Official Results', noun: 'results', file: 'results' },
+  report: { subject: 'Event Report', noun: 'event report', file: 'event-report' },
   weighin: { subject: 'Official Weigh-in', noun: 'weigh-in report', file: 'weigh-in' },
 }
 
@@ -22,7 +23,7 @@ export default async (event) => {
 
     const body = JSON.parse(event.body || '{}')
     const { email, eventId, fileName, pdfBase64, message } = body
-    const doc = DOCUMENTS[body.kind === 'weighin' ? 'weighin' : 'results']
+    const doc = Object.hasOwn(DOCUMENTS, body.kind) ? DOCUMENTS[body.kind] : DOCUMENTS.results
 
     // One address, or several separated by commas, semicolons or spaces.
     const targets = [...new Set(String(email || '').toLowerCase().split(/[\s,;]+/).filter(Boolean))]

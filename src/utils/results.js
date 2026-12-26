@@ -131,14 +131,18 @@ export function resultTotals(rows) {
   }
 }
 
+// The same club can be typed with other capitals or spaces.
+export const clubKey = (name) => String(name || '').replace(/\s+/g, ' ').trim().toLowerCase()
+
 // Wins and losses per club, best first.
 export function clubStandings(rows) {
   const clubs = new Map()
   const add = (name, field) => {
     if (!name) return
-    const c = clubs.get(name) || { name, wins: 0, losses: 0 }
+    const key = clubKey(name)
+    const c = clubs.get(key) || { name, wins: 0, losses: 0 }
     c[field] += 1
-    clubs.set(name, c)
+    clubs.set(key, c)
   }
   for (const r of rows) {
     if (r.state !== 'won') continue

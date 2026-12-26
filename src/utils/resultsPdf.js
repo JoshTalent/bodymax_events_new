@@ -50,7 +50,7 @@ const isDecision = (r) => /decision/i.test(r.method)
 const isStoppage = (r) => /^(KO|TKO|RSC|RTD)$/i.test(r.method)
 
 // Both boxers of a bout and a column for each judge.
-function boutTable(rows, heading, tone) {
+export function boutTable(rows, heading, tone) {
   const judges = Math.max(...rows.map((r) => r.scores.length))
   const judgeW = judges > 5 ? 7 : 8.5
   const [noW, resultW, weightW] = [13, 34, 32]
@@ -93,14 +93,75 @@ function panelLine(rows) {
   return same && named ? `Judges: ${longest.map((name, i) => `J${i + 1} ${name}`).join(', ')}.` : 'J1, J2, J3: points from each judge.'
 }
 
+export function resultsNote(won) {
+  const used = [...new Set(won.map((r) => r.method.toUpperCase()))].filter((m) => MEANINGS[m])
+  return [
+    'Red and blue circles show each boxer\'s corner.',
+    panelLine(won),
+    won.some((r) => r.scores.some((s) => s.level)) && '* Level on points, this boxer was that judge\'s choice.',
+    ...used.map((m) => `${m}: ${MEANINGS[m]}.`),
+  ].filter(Boolean).join('  ')
+}
+
+// One bar split by how the bouts ended.
+export function endings(rows) {
+  const totals = resultTotals(rows)
+  const won = rows.filter((r) => r.state === 'won')
+  const part = (one, many, count, color) => ({ name: count === 1 ? one : many, count, color })
+  const endedBy = (fn) => won.filter(fn).length
+  return {
+    heading: 'How the bouts ended',
+    note: `${totals.decided} of ${bouts(totals.total)} decided`,
+    parts: [
+      part('Decision', 'Decisions', endedBy(isDecision), INK),
+      part('Stoppage', 'Stoppages', endedBy(isStoppage), BRAND),
+      part('Walkover', 'Walkovers', totals.walkovers, GRAY),
+      part('Other', 'Other', endedBy((r) => !isDecision(r) && !isStoppage(r) && !/walkover/i.test(r.method)), [20, 148, 136]),
+      part('No winner', 'No winner', rows.filter((r) => r.state === 'nowinner').length, TONES.amber.text),
+      part('Still to box', 'Still to box', totals.pending, [203, 213, 225]),
+    ],
+  }
+}
+
+// Club standings; with the number of boxers when the clubs carry it.
+export function clubTable(clubs) {
+  const count = (n, color) => ({ lines: [{ text: String(n), size: 11.5, style: 'bold', color }] })
+  const withBoxers = clubs.some((c) => c.boxers !== undefined)
+  return {
+    heading: 'Club standings',
+    note: 'Win rate: share of bouts won',
+    rowHeight: 11,
+    columns: [
+      { title: 'Rank', width: 13, align: 'center' },
+      { title: 'Club', width: withBoxers ? 68 : 78 },
+      withBoxers && { title: 'Boxers', width: 17, align: 'center' },
+      { title: 'Bouts', width: 17, align: 'center' },
+      { title: 'Won', width: 17, align: 'center' },
+      { title: 'Lost', width: 17, align: 'center' },
+      { title: 'Win rate', width: withBoxers ? 45 : 52 },
+    ].filter(Boolean),
+    rows: clubs.map((c) => {
+      const fought = c.wins + c.losses
+      return [
+        // Clubs with the same record share a rank.
+        number(fought ? clubs.findIndex((o) => o.wins === c.wins && o.losses === c.losses) + 1 : '-'),
+        { lines: [{ text: c.name, size: 11, style: 'bold', color: INK }] },
+        withBoxers && count(c.boxers, SLATE),
+        count(fought, SLATE),
+        count(c.wins, TONES.green.text),
+        count(c.losses, GRAY),
+        fought ? { bar: c.wins / fought } : { lines: [{ text: 'No bout decided', size: 9.5, color: GRAY }] },
+      ].filter(Boolean)
+    }),
+  }
+}
+
 export async function buildResultsPdf({ event, bouts: card }) {
   const { rows } = resultRows(card, event?.eventType === 'professional')
   const totals = resultTotals(rows)
   const of = (state) => rows.filter((r) => r.state === state)
   const [won, noWinner, pending, byes] = ['won', 'nowinner', 'pending', 'bye'].map(of)
 
-  const part = (one, many, count, color) => ({ name: count === 1 ? one : many, count, color })
-  const endedBy = (fn) => won.filter(fn).length
   const report = await createReport({
     event,
     label: totals.pending ? 'Provisional results' : 'Official results',
@@ -113,18 +174,7 @@ export async function buildResultsPdf({ event, bouts: card }) {
       ['Location', event?.location],
       ['Competition', event?.eventType === 'professional' ? 'Professional boxing' : 'Amateur boxing'],
     ].filter(([, value]) => value),
-    summary: {
-      heading: 'How the bouts ended',
-      note: `${totals.decided} of ${bouts(totals.total)} decided`,
-      parts: [
-        part('Decision', 'Decisions', endedBy(isDecision), INK),
-        part('Stoppage', 'Stoppages', endedBy(isStoppage), BRAND),
-        part('Walkover', 'Walkovers', totals.walkovers, GRAY),
-        part('Other', 'Other', endedBy((r) => !isDecision(r) && !isStoppage(r) && !/walkover/i.test(r.method)), [20, 148, 136]),
-        part('No winner', 'No winner', noWinner.length, TONES.amber.text),
-        part('Still to box', 'Still to box', totals.pending, [203, 213, 225]),
-      ],
-    },
+    summary: endings(rows),
   })
 
   const no = { title: 'Bout', width: 13, align: 'center' }
@@ -132,13 +182,7 @@ export async function buildResultsPdf({ event, bouts: card }) {
 
   if (won.length) {
     report.table(boutTable(won, 'Results', TONES.green))
-    const used = [...new Set(won.map((r) => r.method.toUpperCase()))].filter((m) => MEANINGS[m])
-    report.footnote([
-      'Red and blue circles show each boxer\'s corner.',
-      panelLine(won),
-      won.some((r) => r.scores.some((s) => s.level)) && '* Level on points, this boxer was that judge\'s choice.',
-      ...used.map((m) => `${m}: ${MEANINGS[m]}.`),
-    ].filter(Boolean).join('  '))
+    report.footnote(resultsNote(won))
   }
 
   // Draws and no contests: red corner on top, and nobody marked as winner.
@@ -164,31 +208,7 @@ export async function buildResultsPdf({ event, bouts: card }) {
   }
 
   const clubs = clubStandings(rows)
-  if (clubs.length > 1) {
-    const count = (n, color) => ({ lines: [{ text: String(n), size: 11.5, style: 'bold', color }] })
-    report.table({
-      heading: 'Club standings',
-      note: 'Win rate: share of bouts won',
-      rowHeight: 11,
-      columns: [
-        { title: 'Rank', width: 13, align: 'center' },
-        { title: 'Club', width: 78 },
-        { title: 'Bouts', width: 17, align: 'center' },
-        { title: 'Won', width: 17, align: 'center' },
-        { title: 'Lost', width: 17, align: 'center' },
-        { title: 'Win rate', width: 52 },
-      ],
-      rows: clubs.map((c) => [
-        // Clubs with the same record share a rank.
-        number(clubs.findIndex((o) => o.wins === c.wins && o.losses === c.losses) + 1),
-        { lines: [{ text: c.name, size: 11, style: 'bold', color: INK }] },
-        count(c.wins + c.losses, SLATE),
-        count(c.wins, TONES.green.text),
-        count(c.losses, GRAY),
-        { bar: c.wins / (c.wins + c.losses) },
-      ]),
-    })
-  }
+  if (clubs.length > 1) report.table(clubTable(clubs))
 
   if (totals.decided && !totals.pending) report.signatures('Confirmed by', ['Chief official', 'Event organiser'])
 

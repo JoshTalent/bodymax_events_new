@@ -27,6 +27,7 @@ function getPageMeta(pathname) {
   if (/^\/app\/events\/[^/]+\/draws/.test(pathname)) return { section: 'Events', title: 'Draw Control Room' }
   if (/^\/app\/events\/[^/]+\/weigh-in/.test(pathname)) return { section: 'Events', title: 'Weigh-in' }
   if (/^\/app\/events\/[^/]+\/results/.test(pathname)) return { section: 'Events', title: 'Results' }
+  if (/^\/app\/events\/[^/]+\/report/.test(pathname)) return { section: 'Events', title: 'Event report' }
   if (/^\/app\/events\/[^/]+/.test(pathname)) return { section: 'Events', title: 'Event Command Center' }
   if (pathname === '/app/registrations') return { section: 'Operations', title: 'Registrations' }
   if (pathname === '/app/users') return { section: 'Operations', title: 'Users' }
