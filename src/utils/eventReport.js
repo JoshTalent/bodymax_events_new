@@ -43,18 +43,22 @@ export function eventReport({ event, registrations, bouts }) {
   const scale = weighInRows(event, entries)
 
   // ---------- Clubs ----------
+  const clubOf = (reg) => {
+    const name = String(reg.clubName || reg.boxerId?.clubName || '').trim()
+    const key = clubKey(name)
+    return key === 'unattached' ? { name: '', key: '' } : { name, key }
+  }
   const clubs = new Map(
-    clubStandings(rows).map((c) => [clubKey(c.name), { ...c, boxers: 0 }])
+    clubStandings(rows).map((c) => [clubKey(c.name), { ...c, key: clubKey(c.name), boxers: 0 }])
   )
   let withoutClub = 0
   for (const r of entries) {
-    const name = String(r.clubName || r.boxerId?.clubName || '').trim()
-    const key = clubKey(name)
-    if (!key || key === 'unattached') {
+    const { name, key } = clubOf(r)
+    if (!key) {
       withoutClub += 1
       continue
     }
-    if (!clubs.has(key)) clubs.set(key, { name, wins: 0, losses: 0, boxers: 0 })
+    if (!clubs.has(key)) clubs.set(key, { name, key, wins: 0, losses: 0, boxers: 0 })
     clubs.get(key).boxers += 1
   }
   const standings = [...clubs.values()].sort(
@@ -68,15 +72,17 @@ export function eventReport({ event, registrations, bouts }) {
   })
 
   // ---------- Boxers ----------
+  const classLabelOf = (r) => (isPro && r.reg.boxerId?.professional?.division) || r.classLabel || 'Not set'
   const classes = new Map()
   scale.forEach((r) => {
-    const pro = isPro && r.reg.boxerId?.professional?.division
-    const label = pro || r.classLabel || 'Not set'
+    const label = classLabelOf(r)
     const [name, ...range] = label.split(/\s*·\s*/)
-    const c = classes.get(label) || { label: name, range: range.join(' · '), order: label === 'Not set' ? Infinity : r.classOrder, men: 0, women: 0, value: 0 }
+    const c = classes.get(label) || { label: name, range: range.join(' · '), order: label === 'Not set' ? Infinity : r.classOrder, men: 0, women: 0, value: 0, clubs: {}, bouts: [] }
     c.value += 1
     if (r.gender === 'M') c.men += 1
     if (r.gender === 'F') c.women += 1
+    const { key } = clubOf(r.reg)
+    c.clubs[key] = (c.clubs[key] || 0) + 1 // '' for boxers without a club
     classes.set(label, c)
   })
 
@@ -91,6 +97,20 @@ export function eventReport({ event, registrations, bouts }) {
   // ---------- Bouts ----------
   const methods = tally([...won, ...noWinner], (r) => r.method).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
   const stopped = won.filter((r) => /^(KO|TKO|RSC|RTD)$/i.test(r.method) && Number(r.round) > 0)
+  // Each decided bout goes to the weight class its boxers entered.
+  const classOfEntry = new Map(scale.map((r) => [r.id, classLabelOf(r)]))
+  for (const r of [...won, ...noWinner]) {
+    classes.get(classOfEntry.get(r.red.id) || classOfEntry.get(r.blue.id))?.bouts.push(r)
+  }
+  // How the judges voted, and how far apart the boxers were on average.
+  const judged = { Unanimous: 0, Majority: 0, Split: 0 }
+  const margins = []
+  for (const r of won) {
+    const vote = `${r.method} ${r.verdict}`.match(/unanimous|majority|split/i)?.[0].toLowerCase()
+    const name = Object.keys(judged).find((k) => k.toLowerCase() === vote)
+    if (name) judged[name] += 1
+    if (r.scores.length) margins.push(r.scores.reduce((n, s) => n + s.pair[0] - s.pair[1], 0) / r.scores.length)
+  }
   const lastRound = Math.max(0, ...stopped.map((r) => Number(r.round)))
   const rounds = Array.from({ length: lastRound }, (_, i) => ({
     label: `Round ${i + 1}`,
@@ -112,6 +132,8 @@ export function eventReport({ event, registrations, bouts }) {
     ages: ages.length === 1 && ages[0].label === 'Not set' ? [] : ages,
     methods,
     rounds,
+    judged,
+    margins,
     corners: { red: won.filter((r) => r.winner.corner === 'red').length, blue: won.filter((r) => r.winner.corner === 'blue').length },
     // Professional weigh-ins are not kept in this system.
     weighIn: isPro

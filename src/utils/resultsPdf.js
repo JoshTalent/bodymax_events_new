@@ -46,11 +46,11 @@ const outcome = (r, tone) => {
   }
 }
 
-const isDecision = (r) => /decision/i.test(r.method)
-const isStoppage = (r) => /^(KO|TKO|RSC|RTD)$/i.test(r.method)
+export const isDecision = (r) => /decision/i.test(r.method)
+export const isStoppage = (r) => /^(KO|TKO|RSC|RTD)$/i.test(r.method)
 
 // Both boxers of a bout and a column for each judge.
-export function boutTable(rows, heading, tone) {
+function boutTable(rows, heading, tone) {
   const judges = Math.max(...rows.map((r) => r.scores.length))
   const judgeW = judges > 5 ? 7 : 8.5
   const [noW, resultW, weightW] = [13, 34, 32]
@@ -93,7 +93,7 @@ function panelLine(rows) {
   return same && named ? `Judges: ${longest.map((name, i) => `J${i + 1} ${name}`).join(', ')}.` : 'J1, J2, J3: points from each judge.'
 }
 
-export function resultsNote(won) {
+function resultsNote(won) {
   const used = [...new Set(won.map((r) => r.method.toUpperCase()))].filter((m) => MEANINGS[m])
   return [
     'Red and blue circles show each boxer\'s corner.',
@@ -123,35 +123,31 @@ export function endings(rows) {
   }
 }
 
-// Club standings; with the number of boxers when the clubs carry it.
-export function clubTable(clubs) {
+function clubTable(clubs) {
   const count = (n, color) => ({ lines: [{ text: String(n), size: 11.5, style: 'bold', color }] })
-  const withBoxers = clubs.some((c) => c.boxers !== undefined)
   return {
     heading: 'Club standings',
     note: 'Win rate: share of bouts won',
     rowHeight: 11,
     columns: [
       { title: 'Rank', width: 13, align: 'center' },
-      { title: 'Club', width: withBoxers ? 68 : 78 },
-      withBoxers && { title: 'Boxers', width: 17, align: 'center' },
+      { title: 'Club', width: 78 },
       { title: 'Bouts', width: 17, align: 'center' },
       { title: 'Won', width: 17, align: 'center' },
       { title: 'Lost', width: 17, align: 'center' },
-      { title: 'Win rate', width: withBoxers ? 45 : 52 },
-    ].filter(Boolean),
+      { title: 'Win rate', width: 52 },
+    ],
     rows: clubs.map((c) => {
       const fought = c.wins + c.losses
       return [
         // Clubs with the same record share a rank.
         number(fought ? clubs.findIndex((o) => o.wins === c.wins && o.losses === c.losses) + 1 : '-'),
         { name: c.name },
-        withBoxers && count(c.boxers, SLATE),
         count(fought, SLATE),
         count(c.wins, TONES.green.text),
         count(c.losses, GRAY),
         fought ? { bar: c.wins / fought } : { lines: [{ text: 'No bout decided', size: 9.5, color: GRAY }] },
-      ].filter(Boolean)
+      ]
     }),
   }
 }
