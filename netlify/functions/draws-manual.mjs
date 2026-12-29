@@ -2,6 +2,7 @@ import mongoose from 'mongoose'
 import Event from './_shared/models/Event.js'
 import Registration from './_shared/models/Registration.js'
 import Bout from './_shared/models/Bout.js'
+import { isKnockout } from '../../src/utils/knockout.js'
 import { loadCard } from './_shared/eventCard.js'
 import { requireRole, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
@@ -67,11 +68,12 @@ export default async (event) => {
     if (pairs.some((p) => p.a && p.a === p.b)) return badRequest('A boxer cannot be in both corners of a bout')
 
     const [ev, all, regs] = await Promise.all([
-      Event.findById(eventId).select('eventType').lean(),
+      Event.findById(eventId).select('eventType format').lean(),
       Bout.find({ eventId }).lean(),
       Registration.find({ eventId, status: ELIGIBLE }).select('category').lean(),
     ])
     if (!ev) return errorResponse({ message: 'Event not found', status: 404 })
+    if (isKnockout(ev)) return badRequest('A championship is drawn class by class, not by hand')
 
     // Boxers already placed in this event's draw keep their slots when re-saving
     const regById = new Map(regs.map((r) => [str(r._id), r]))

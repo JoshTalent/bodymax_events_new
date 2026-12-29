@@ -29,6 +29,10 @@ export default async (event) => {
     const bout = await Bout.findById(boutId)
     if (!bout) return errorResponse({ message: 'Bout not found', status: 404 })
 
+    if (bout.bracket && (action === 'remove' || action === 'assign')) {
+      return errorResponse({ message: 'In a championship, record a walkover for the opponent or draw the class again', status: 400 })
+    }
+
     if (action === 'remove') {
       if (side !== 'A' && side !== 'B') return errorResponse({ message: 'side must be A or B', status: 400 })
 
@@ -124,6 +128,11 @@ export default async (event) => {
       // Points and knockdowns stay with the boxer they were given to.
       if (bout.result) bout.result = flipResult(bout.toObject().result)
       await bout.save()
+      // The earlier bouts must now send their winners to the other corner.
+      if (bout.bracket) {
+        const flip = { $cond: [{ $eq: ['$feedSide', 'A'] }, 'B', 'A'] }
+        await Bout.collection.updateMany({ parentBoutId: bout._id }, [{ $set: { feedSide: flip } }])
+      }
       return success({ bout: bout.toObject() })
     }
 

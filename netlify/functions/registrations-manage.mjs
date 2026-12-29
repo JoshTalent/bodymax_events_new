@@ -2,6 +2,7 @@
 import Registration from './_shared/models/Registration.js'
 import Bout from './_shared/models/Bout.js'
 import Event from './_shared/models/Event.js'
+import { openParent, setParentCorner } from './_shared/boutResult.js'
 import { requireRole, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
 
@@ -70,6 +71,9 @@ export default async (event) => {
         $or: [{ boxerAId: reg._id }, { boxerBId: reg._id }],
       })
       for (const bout of liveBouts) {
+        // The opponent in a championship may still have to be decided. The
+        // walkover is then recorded once that boxer is known.
+        if (bout.bracket && (!bout.boxerAId || !bout.boxerBId)) continue
         const opponentId =
           bout.boxerAId && String(bout.boxerAId) === String(reg._id) ? bout.boxerBId : bout.boxerAId
         bout.winnerId = opponentId || null
@@ -85,7 +89,9 @@ export default async (event) => {
         if (opponentId) {
           await Registration.updateOne({ _id: opponentId }, { $set: { status: 'completed' } })
         }
+        const parent = await openParent(bout)
         await bout.save()
+        await setParentCorner(parent, bout.feedSide, opponentId)
       }
 
       return success({ registration: reg, walkovers: liveBouts.length })

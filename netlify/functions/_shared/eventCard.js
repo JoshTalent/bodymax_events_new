@@ -2,6 +2,7 @@ import mongoose from 'mongoose'
 import Bout from './models/Bout.js'
 import Boxer from './models/Boxer.js'
 import Registration from './models/Registration.js'
+import { isWaiting } from '../../../src/utils/knockout.js'
 
 // Loading a fight card with nested populate() costs three database trips, one
 // after the other (bouts, then entries, then boxers). Here the entries arrive
@@ -60,8 +61,10 @@ export async function loadEntries(match = {}, { slim = false } = {}) {
 
 // The event's entries plus its bouts with corners and winner filled in.
 // Bouts with neither corner are dead rows left by deleted boxers: they are
-// dropped here and cleaned up without making the response wait.
-export async function loadCard(eventId, { query = {}, sort = { sortOrder: 1, boutNumber: 1 }, slim = false } = {}) {
+// dropped here and cleaned up without making the response wait. Later rounds of
+// a championship are empty until winners reach them: `waiting` asks for those
+// too, otherwise only bouts with known boxers are returned.
+export async function loadCard(eventId, { query = {}, sort = { sortOrder: 1, boutNumber: 1 }, slim = false, waiting = false } = {}) {
   const [entries, raw] = await Promise.all([
     loadEntries({ eventId: new mongoose.Types.ObjectId(String(eventId)) }, { slim }),
     Bout.find({ ...query, eventId }).sort(sort).lean(),
@@ -76,9 +79,9 @@ export async function loadCard(eventId, { query = {}, sort = { sortOrder: 1, bou
   }
 
   const entryOf = (id) => (id ? byId.get(String(id)) || null : id)
-  const live = raw.filter((b) => b.boxerAId || b.boxerBId)
-  if (live.length !== raw.length) {
-    Bout.deleteMany({ eventId, boxerAId: null, boxerBId: null }).catch(() => {})
+  const live = raw.filter((b) => (b.bracket ? waiting || !isWaiting(b) : b.boxerAId || b.boxerBId))
+  if (raw.some((b) => !b.bracket && !b.boxerAId && !b.boxerBId)) {
+    Bout.deleteMany({ eventId, boxerAId: null, boxerBId: null, bracket: null }).catch(() => {})
   }
   const bouts = live.map((b) => ({
     ...b,

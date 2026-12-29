@@ -104,8 +104,7 @@ function resultsNote(won) {
 }
 
 // One bar split by how the bouts ended.
-export function endings(rows) {
-  const totals = resultTotals(rows)
+export function endings(rows, totals = resultTotals(rows)) {
   const won = rows.filter((r) => r.state === 'won')
   const part = (one, many, count, color) => ({ name: count === 1 ? one : many, count, color })
   const endedBy = (fn) => won.filter(fn).length
@@ -153,8 +152,8 @@ function clubTable(clubs) {
 }
 
 export async function buildResultsPdf({ event, bouts: card }) {
-  const { rows } = resultRows(card, event?.eventType === 'professional')
-  const totals = resultTotals(rows)
+  const { rows, waiting } = resultRows(card, event?.eventType === 'professional')
+  const totals = resultTotals(rows, waiting)
   const of = (state) => rows.filter((r) => r.state === state)
   const [won, noWinner, pending, byes] = ['won', 'nowinner', 'pending', 'bye'].map(of)
 
@@ -170,7 +169,7 @@ export async function buildResultsPdf({ event, bouts: card }) {
       ['Location', event?.location],
       ['Competition', event?.eventType === 'professional' ? 'Professional boxing' : 'Amateur boxing'],
     ].filter(([, value]) => value),
-    summary: endings(rows),
+    summary: endings(rows, totals),
   })
 
   const no = { title: 'Bout', width: 13, align: 'center' }

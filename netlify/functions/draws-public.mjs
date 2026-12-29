@@ -24,7 +24,7 @@ export default async (event) => {
     const ev = await Event.findOne({ registrationToken: token })
     if (!ev) return errorResponse({ message: 'Invalid or expired link', status: 404 })
 
-    const { bouts } = await loadCard(ev._id, { slim: true })
+    const { bouts } = await loadCard(ev._id, { slim: true, waiting: true })
 
     return success({ event: ev, bouts: bouts.map((b) => withoutPoints(publicBout(b))) })
   } catch (err) {

@@ -32,11 +32,17 @@ export default async (event) => {
 
     const eventType = body.eventType === 'professional' ? 'professional' : 'amateur'
 
+    const format = eventType === 'amateur' && body.format === 'knockout' ? 'knockout' : 'single'
+
     let weightClasses
     if (Object.prototype.hasOwnProperty.call(body, 'weightClasses')) {
       const invalid = validateWeightClasses(body.weightClasses)
       if (invalid) return errorResponse({ message: invalid, status: 400 })
       weightClasses = normalizeWeightClasses(body.weightClasses)
+    }
+
+    if (format === 'knockout' && !weightClasses?.length) {
+      return errorResponse({ message: 'A championship needs at least one weight class', status: 400 })
     }
 
     await connectDB()
@@ -45,6 +51,7 @@ export default async (event) => {
     const eventData = {
       ...body,
       eventType,
+      format,
       ...(eventType === 'professional' ? { pro: body.pro || {} } : {}),
       slug,
       createdBy: user._id,

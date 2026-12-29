@@ -40,7 +40,7 @@ export default async (event) => {
       const { order } = body
       if (!Array.isArray(order)) return errorResponse({ message: 'order array required', status: 400 })
 
-      const all = await Bout.find({ eventId }).select('_id').sort({ sortOrder: 1, boutNumber: 1 }).lean()
+      const all = await Bout.find({ eventId }).select('_id parentBoutId').sort({ sortOrder: 1, boutNumber: 1 }).lean()
 
       const idSet = new Set(order.map((x) => String(x)))
       if (order.some((id) => !all.some((b) => String(b._id) === String(id)))) {
@@ -52,6 +52,11 @@ export default async (event) => {
       const reordered = order.map((id) => all.find((b) => String(b._id) === String(id)))
       const rest = all.filter((b) => !idSet.has(String(b._id)))
       const finalOrder = [...reordered, ...rest]
+
+      const place = new Map(finalOrder.map((b, i) => [String(b._id), i]))
+      if (finalOrder.some((b, i) => b.parentBoutId && place.get(String(b.parentBoutId)) < i)) {
+        return errorResponse({ message: 'A bout must come after the bouts its boxers come from', status: 400 })
+      }
 
       const ops = finalOrder.map((bout, idx) => ({
         updateOne: {

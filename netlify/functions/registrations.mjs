@@ -8,6 +8,7 @@ import Bout from './_shared/models/Bout.js'
 import { loadEntries } from './_shared/eventCard.js'
 import { requireAuth, authAndLoad, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
+import { refuseIfInKnockout } from './_shared/knockout.js'
 
 export default async (event) => {
   event = await normalizeRequest(event)
@@ -142,6 +143,7 @@ export default async (event) => {
       const reg = await Registration.findById(id)
       if (!reg) return errorResponse({ message: 'Registration not found', status: 404 })
 
+      await refuseIfInKnockout([reg._id])
       // Remove any bouts that used this entry so the draw stays consistent.
       await Bout.deleteMany({ $or: [{ boxerAId: reg._id }, { boxerBId: reg._id }] })
       await reg.deleteOne()

@@ -4,6 +4,8 @@ import Bout from './_shared/models/Bout.js'
 import { requireRole, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
 import { renumberBouts } from './_shared/renumberBouts.js'
+import { releaseEntries } from './_shared/knockout.js'
+import { classKey, isKnockout } from '../../src/utils/knockout.js'
 
 export default async (event) => {
   event = await normalizeRequest(event)
@@ -24,6 +26,19 @@ export default async (event) => {
 
     const ev = await Event.findById(eventId)
     if (!ev) return errorResponse({ message: 'Event not found', status: 404 })
+
+    // Rounds depend on each other, so a championship class is deleted as a whole.
+    if (isKnockout(ev)) {
+      const picked = Array.isArray(body.boutIds) ? new Set(body.boutIds.map(String)) : null
+      if (!picked?.size) return errorResponse({ message: 'Choose which draw to delete', status: 400 })
+      const all = await Bout.find({ eventId }).lean()
+      const classes = new Set(all.filter((b) => picked.has(String(b._id))).map((b) => classKey(b.category)))
+      const gone = all.filter((b) => classes.has(classKey(b.category)))
+      await Bout.deleteMany({ eventId, _id: { $in: gone.map((b) => b._id) } })
+      await releaseEntries(gone)
+      const left = await renumberBouts(eventId)
+      return success({ message: 'Draw deleted', deleted: gone.length, remaining: left.length })
+    }
 
     if (body.duplicates === true) {
       const cleaned = await removeDuplicateBoxers(eventId)

@@ -8,6 +8,7 @@ import { RadialProgress, BarList } from '../../components/Charts.jsx'
 import { Logo } from '../../components/Logo.jsx'
 import { cn } from '../../utils/cn.js'
 import { getSavedLang, persistLang } from '../../utils/language.js'
+import { withPlaceholders } from '../../utils/knockout.js'
 
 const text = {
   en: {
@@ -24,6 +25,9 @@ const text = {
     noBoutsBody: 'The draw is being finalised. Please check back soon.',
     allWeights: 'All weights',
     bye: 'Bye — no opponent',
+    winnerOf: (n) => `Winner of bout ${n}`,
+    rounds: ['Final', 'Semi-finals', 'Quarter-finals'],
+    roundOf: (n) => `Round of ${n}`,
     individual: 'Individual',
     redCorner: 'Red Corner',
     blueCorner: 'Blue Corner',
@@ -80,6 +84,9 @@ const text = {
     noBoutsBody: 'Urukurikirane ruravuza. Ngaruka nyuma.',
     allWeights: 'ibiro bwose',
     bye: 'Bye — nta mukunywanyi',
+    winnerOf: (n) => `Uwatsinze umukino wa ${n}`,
+    rounds: ['Umukino wa nyuma', '1/2 cy’irangiza', '1/4 cy’irangiza'],
+    roundOf: (n) => `1/${n / 2} cy’irangiza`,
     individual: 'Ku giti cye',
     redCorner: 'Impande Itukura',
     blueCorner: 'Impande Yubururu',
@@ -475,15 +482,18 @@ function DrawHeader({ event, t, lang, chooseLang }) {
 // Amateur events use a clean, print-friendly table: boxer, club and weight
 // against the opponent with the same information. No photos, charts or cards.
 function AmateurDrawPage({ event, bouts, t, lang, chooseLang, showLang }) {
-  const rows = (bouts || [])
+  const roundLabel = (stage) => t.rounds[stage] || t.roundOf(2 ** (stage + 1))
+  const rows = withPlaceholders(bouts || [], t.winnerOf)
     .filter((b) => b.boxerAId?.boxerId?.fullName || b.boxerBId?.boxerId?.fullName)
     .map((b, i) => {
       const info = (reg) => {
         const boxer = reg?.boxerId || {}
         return {
           name: boxer.fullName || '',
+          waiting: !!reg?.placeholder,
           club: reg?.clubName || boxer.clubName || reg?.clubId?.name || '',
           weight:
+            (b.bracket && b.category?.weight) ||
             boxer.weightCategory ||
             (boxer.registeredWeightKg ? `${boxer.registeredWeightKg} kg` : '') ||
             b.category?.weight ||
@@ -494,6 +504,9 @@ function AmateurDrawPage({ event, bouts, t, lang, chooseLang, showLang }) {
       return {
         key: b._id || i,
         number: b.boutNumber ?? i + 1,
+        round: b.bracket
+          ? [roundLabel(b.bracket.stage), { M: t.male, F: t.female }[b.category?.gender], b.category?.age].filter(Boolean).join(' · ')
+          : '',
         a: info(b.boxerAId),
         b: info(b.boxerBId),
         winnerA: !!winnerRegId && String(winnerRegId) === String(b.boxerAId?._id),
@@ -516,7 +529,7 @@ function AmateurDrawPage({ event, bouts, t, lang, chooseLang, showLang }) {
 
   const boxerCell = (info, isWinner, isBye) => (
     <span className="inline-flex flex-wrap items-center gap-1.5 font-semibold">
-      <span className={info.name ? 'text-slate-900' : 'text-slate-400'}>
+      <span className={info.waiting ? 'font-medium italic text-slate-500' : info.name ? 'text-slate-900' : 'text-slate-400'}>
         {info.name || (isBye ? t.bye : '—')}
       </span>
       {isWinner && (
@@ -590,7 +603,7 @@ function AmateurDrawPage({ event, bouts, t, lang, chooseLang, showLang }) {
               {rows.map((row) => (
                 <li key={row.key} className="overflow-hidden rounded-2xl border border-slate-200">
                   <div className="flex items-center justify-between gap-3 bg-slate-50 px-3 py-2">
-                    <span className="text-xs font-bold text-slate-600">{t.bout} <span className="text-slate-900">{row.number}</span></span>
+                    <span className="text-xs font-bold text-slate-600">{t.bout} <span className="text-slate-900">{row.number}</span>{row.round && <span className="block text-[11px] font-semibold text-slate-500">{row.round}</span>}</span>
                     {weightBadge(row.a.weight || row.b.weight)}
                   </div>
                   {[
@@ -600,7 +613,7 @@ function AmateurDrawPage({ event, bouts, t, lang, chooseLang, showLang }) {
                     <div key={c.corner} className={cn('border-l-4 border-t border-t-slate-100 px-3 py-2.5', c.side)}>
                       <span className="sr-only">{c.corner}: </span>
                       {boxerCell(c.info, c.won, !c.info.name)}
-                      {c.info.name && <p className="mt-0.5 text-xs text-slate-500">{c.info.club || t.individual}</p>}
+                      {c.info.name && !c.info.waiting && <p className="mt-0.5 text-xs text-slate-500">{c.info.club || t.individual}</p>}
                     </div>
                   ))}
                 </li>
@@ -663,12 +676,13 @@ function AmateurDrawPage({ event, bouts, t, lang, chooseLang, showLang }) {
                         <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-slate-900 px-1.5 text-xs font-bold text-white">
                           {row.number}
                         </span>
+                        {row.round && <span className="mt-1 block text-[10px] font-semibold leading-tight text-slate-500">{row.round}</span>}
                       </td>
                       <td className={cn(bodyCell, 'border-r border-slate-100')}>
                         {boxerCell(row.a, row.winnerA, false)}
                       </td>
                       <td className={cn(bodyCell, 'border-r border-slate-100 text-xs font-medium text-slate-600')}>
-                        {row.a.club || <span className="text-slate-400">{t.individual}</span>}
+                        {row.a.club || (!row.a.waiting && <span className="text-slate-400">{t.individual}</span>)}
                       </td>
                       <td className={cn(bodyCell, 'border-r border-slate-100')}>{weightBadge(row.a.weight)}</td>
                       <td className={cn(bodyCell, 'border-x border-slate-100 text-center')}>

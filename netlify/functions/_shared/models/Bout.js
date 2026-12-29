@@ -35,6 +35,12 @@ const BoutSchema = new mongoose.Schema(
       ref: 'Bout',
       default: null,
     },
+    // Place in a championship's knockout draw: `stage` counts back from the
+    // final (0 final, 1 semi-final…), `slot` from the top of the round.
+    bracket: {
+      type: new mongoose.Schema({ stage: { type: Number, required: true }, slot: { type: Number, required: true } }, { _id: false }),
+      default: undefined,
+    },
     // Which side of the parent bout this bout's winner feeds into
     feedSide: { type: String, enum: ['A', 'B'], default: null },
 

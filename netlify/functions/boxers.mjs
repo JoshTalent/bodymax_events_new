@@ -6,6 +6,7 @@ import Bout from './_shared/models/Bout.js'
 import Club from './_shared/models/Club.js'
 import { requireAuth, requireRole, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
+import { refuseIfInKnockout } from './_shared/knockout.js'
 
 export default async (event) => {
   event = await normalizeRequest(event)
@@ -91,6 +92,7 @@ export default async (event) => {
         const regIds = regs.map((r) => r._id)
 
         if (regIds.length) {
+          await refuseIfInKnockout(regIds)
           // Permanently remove every bout that used the boxer so the draw is left
           // exactly as it was before the boxer was added (no walkover leftovers).
           const boutIds = (

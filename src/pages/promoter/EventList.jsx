@@ -188,6 +188,12 @@ export default function EventList() {
                       </span>
                     </Link>
                     <StatusBadge status={ev.registrationOpen ? 'open' : ev.status} />
+                    {ev.format === 'knockout' && !isPro && (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-amber-800">
+                        <Icon name="trophy" className="h-3 w-3" />
+                        Championship
+                      </span>
+                    )}
                     {isPro && (
                       <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-white shadow-sm">
                         <Icon name="trophy" className="h-3 w-3" />

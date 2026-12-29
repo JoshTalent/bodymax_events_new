@@ -64,7 +64,7 @@ export default async (event) => {
       const [user, [doc, { entries, bouts }]] = await authAndLoad(event, () =>
         Promise.all([
           Event.findById(eventId),
-          loadCard(eventId, { sort: { sortOrder: 1, round: 1, bracketPosition: 1 } }),
+          loadCard(eventId, { waiting: true, sort: { sortOrder: 1, round: 1, bracketPosition: 1 } }),
         ])
       )
       if (user.role !== 'promoter') return errorResponse({ message: 'You do not have permission to perform this action', status: 403 })
@@ -82,7 +82,7 @@ export default async (event) => {
       Promise.all([
         Event.findById(eventId),
         loadEntries({ eventId: new mongoose.Types.ObjectId(eventId) }, { slim: true }),
-        Bout.countDocuments({ eventId, $or: [{ boxerAId: { $ne: null } }, { boxerBId: { $ne: null } }] }),
+        Bout.countDocuments({ eventId, $or: [{ boxerAId: { $ne: null } }, { boxerBId: { $ne: null } }, { bracket: { $ne: null } }] }),
         Bout.countDocuments({ eventId, status: { $in: ['completed', 'walkover'] } }),
         RoleLink.find({ eventId }).lean(),
         loadDirectory(),

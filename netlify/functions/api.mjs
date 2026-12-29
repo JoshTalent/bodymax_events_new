@@ -18,6 +18,7 @@ import drawsBoxerUpdate from './draws-boxer-update.mjs'
 import drawsBoxer from './draws-boxer.mjs'
 import drawsDelete from './draws-delete.mjs'
 import drawsGet from './draws-get.mjs'
+import drawsKnockout from './draws-knockout.mjs'
 import drawsManual from './draws-manual.mjs'
 import drawsPublic from './draws-public.mjs'
 import eventClubs from './event-clubs.mjs'
@@ -57,6 +58,7 @@ const handlers = new Map([
   ['draws-boxer', drawsBoxer],
   ['draws-delete', drawsDelete],
   ['draws-get', drawsGet],
+  ['draws-knockout', drawsKnockout],
   ['draws-manual', drawsManual],
   ['draws-public', drawsPublic],
   ['event-clubs', eventClubs],

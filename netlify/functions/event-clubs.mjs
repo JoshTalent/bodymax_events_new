@@ -6,6 +6,7 @@ import Registration from './_shared/models/Registration.js'
 import Bout from './_shared/models/Bout.js'
 import { requireRole, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
+import { refuseIfInKnockout } from './_shared/knockout.js'
 
 // Clubs assigned to an event. Boxers are then entered into the event under one
 // of these clubs, so the participant list stays event-scoped instead of global.
@@ -81,6 +82,7 @@ export default async (event) => {
 
       if (regs.length) {
         const regIds = regs.map((r) => r._id)
+        await refuseIfInKnockout(regIds)
         await Bout.deleteMany({ $or: [{ boxerAId: { $in: regIds } }, { boxerBId: { $in: regIds } }] })
         await Registration.deleteMany({ _id: { $in: regIds } })
       }

@@ -112,7 +112,7 @@ function BoutCard({ row, time, onRecord, onRemove }) {
             {row.className || 'No weight class'}
             {row.classRange && <span className="ml-1.5 font-bold text-amber-700">{row.classRange}</span>}
           </p>
-          <p className="break-words text-[11px] text-slate-500">{[row.age, format].filter(Boolean).join(' · ')}</p>
+          <p className="break-words text-[11px] text-slate-500">{row.roundName && <span className="mr-2 font-bold text-slate-800">{row.roundName}</span>}{[row.age, format].filter(Boolean).join(' · ')}</p>
         </div>
         {row.title && <span className="max-w-[40%] truncate rounded-md bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800">{row.title}</span>}
         {!decided && waiting && <span className={cn('shrink-0 rounded-md px-2 py-1 text-[10px] font-bold', waiting.cls)}>{waiting.label}</span>}
@@ -204,9 +204,9 @@ export default function Results() {
   const bouts = data?.bouts
   const isPro = event?.eventType === 'professional'
 
-  const { rows, hiddenCopies } = useMemo(() => resultRows(bouts, isPro), [bouts, isPro])
+  const { rows, waiting, hiddenCopies } = useMemo(() => resultRows(bouts, isPro), [bouts, isPro])
   const panel = useMemo(() => lastPanel(rows), [rows])
-  const totals = useMemo(() => resultTotals(rows), [rows])
+  const totals = useMemo(() => resultTotals(rows, waiting), [rows, waiting])
   const clubs = useMemo(() => clubStandings(rows), [rows])
   const times = useMemo(() => (isPro ? new Map() : computeBoutTimes(bouts, event?.drawSchedule)), [bouts, event, isPro])
   const weights = useMemo(() => [...new Set(rows.map((r) => r.weight).filter(Boolean))], [rows])
@@ -225,7 +225,7 @@ export default function Results() {
   )
   const filters = [
     { id: 'all', label: 'All', count: rows.length },
-    { id: 'pending', label: 'Still to box', count: totals.pending },
+    { id: 'pending', label: 'Still to box', count: totals.pending - waiting },
     { id: 'decided', label: 'Decided', count: totals.decided },
     ...(totals.byes ? [{ id: 'bye', label: 'Byes', count: totals.byes }] : []),
   ]
@@ -388,6 +388,11 @@ export default function Results() {
                 ))}
               </div>
             </div>
+            {waiting > 0 && (
+              <p className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+                {waiting === 1 ? 'One more bout appears' : `${waiting} more bouts appear`} here as soon as the winners before {waiting === 1 ? 'it' : 'them'} are recorded.
+              </p>
+            )}
             {visible.length === 0 ? (
               <div className="rounded-2xl border border-slate-200/80 bg-white">
                 <Empty title="No bouts match" message="Try another name, class or filter." />

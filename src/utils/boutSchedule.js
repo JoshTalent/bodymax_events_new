@@ -1,6 +1,7 @@
 // Amateur fight times. The promoter sets the time of the first bout and the
 // minutes between bouts; every bout's time then follows from its place on the
-// card. Byes are not fought, so they take no time slot.
+// card. Byes are not fought, so they take no time slot. Later rounds of a
+// championship do, even before their boxers are known.
 
 export const DEFAULT_BOUT_INTERVAL = 15
 
@@ -19,9 +20,9 @@ const fmt = (minutes) => {
   return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
 }
 
-export const isFoughtBout = (b) => !!(b?.boxerAId && b?.boxerBId)
+export const isFoughtBout = (b) => !!(b?.boxerAId && b?.boxerBId) || (!!b?.bracket && b.status !== 'walkover')
 
-// Returns a Map of bout id -> "HH:mm" for every bout that has both corners,
+// Returns a Map of bout id -> "HH:mm" for every bout that will be boxed,
 // or an empty Map when no start time is set. `bouts` should be the full card.
 export function computeBoutTimes(bouts, schedule) {
   const times = new Map()

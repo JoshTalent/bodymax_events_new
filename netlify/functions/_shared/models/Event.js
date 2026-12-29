@@ -44,6 +44,10 @@ const EventSchema = new mongoose.Schema(
     eventType: { type: String, enum: ['amateur', 'professional'], default: 'amateur' },
     pro: { type: ProEventSchema, default: undefined },
 
+    // How an amateur event is boxed: one bout each, or a championship where
+    // winners move up to a final in every class.
+    format: { type: String, enum: ['single', 'knockout'], default: 'single' },
+
     venue: { type: String, trim: true, default: '' },
     location: { type: String, trim: true, default: '' },
     eventDate: { type: Date, default: null },

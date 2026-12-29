@@ -36,8 +36,8 @@ const tally = (items, labelOf) => {
 export function eventReport({ event, registrations, bouts }) {
   const isPro = event?.eventType === 'professional'
   const entries = (registrations || []).filter((r) => !LEFT_OUT.has(r.status))
-  const { rows } = resultRows(bouts, isPro)
-  const totals = resultTotals(rows)
+  const { rows, waiting } = resultRows(bouts, isPro)
+  const totals = resultTotals(rows, waiting)
   const won = rows.filter((r) => r.state === 'won')
   const noWinner = rows.filter((r) => r.state === 'nowinner')
   const scale = weighInRows(event, entries)

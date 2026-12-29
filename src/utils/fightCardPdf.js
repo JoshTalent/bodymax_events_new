@@ -1,4 +1,5 @@
-import { computeBoutTimes } from './boutSchedule.js'
+import { computeBoutTimes, isFoughtBout } from './boutSchedule.js'
+import { classParts, roundTitle, withPlaceholders } from './knockout.js'
 // Builds a premium printable "official fight card" PDF for an event.
 // Only the fight card is included — no hero, stats or side rail.
 // Every card carries real boxer data (gender, weight category, record, age).
@@ -830,8 +831,10 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
     const boxer = reg?.boxerId || {}
     return {
       name: boxer.fullName || '',
+      waiting: !!reg?.placeholder,
       club: reg?.clubName || boxer.clubName || reg?.clubId?.name || '',
       weight:
+        (bout?.bracket && bout.category?.weight) ||
         boxer.weightCategory ||
         (boxer.registeredWeightKg ? `${boxer.registeredWeightKg} kg` : '') ||
         bout?.category?.weight ||
@@ -922,8 +925,10 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
   const weightClasses = new Set(
     bouts.flatMap((b) => [infoOf(b.boxerAId, b).weight, infoOf(b.boxerBId, b).weight]).filter(Boolean)
   ).size
+  // A boxer alone in a championship class wins it without a bout.
+  const boutCount = bouts.filter((b) => !b.bracket || isFoughtBout(b)).length
   const statLine = [
-    `${bouts.length} ${bouts.length === 1 ? 'BOUT' : 'BOUTS'}`,
+    `${boutCount} ${boutCount === 1 ? 'BOUT' : 'BOUTS'}`,
     weightClasses ? `${weightClasses} ${weightClasses === 1 ? 'WEIGHT CLASS' : 'WEIGHT CLASSES'}` : null,
   ]
     .filter(Boolean)
@@ -949,14 +954,14 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
   const corner = (info, won, fallback) => ({
     // Two lines so autotable sizes the row; the text is drawn by hand below.
     content: `${info.name || fallback}\n${info.club || 'Individual'}`,
-    _corner: { name: info.name || fallback, club: info.club || 'Individual', won, empty: !info.name },
+    _corner: { name: info.name || fallback, club: info.club || 'Individual', won, empty: !info.name || info.waiting },
   })
 
   // Fight times, when the promoter set a first-bout time for the card.
   const times = computeBoutTimes(bouts, event?.drawSchedule)
   const hasTimes = times.size > 0
 
-  const rows = bouts.map((b, i) => {
+  const boutRow = (b, i) => {
     const a = infoOf(b.boxerAId, b)
     const bInfo = infoOf(b.boxerBId, b)
     const winnerRegId = b.winnerId && typeof b.winnerId === 'object' ? b.winnerId._id : b.winnerId
@@ -967,21 +972,33 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
       String(b.boutNumber ?? i + 1),
       corner(a, aWon, '-'),
       'vs',
-      corner(bInfo, bWon, 'Bye'),
-      weightCell(b.category?.weight || a.weight || bInfo.weight || '-'),
+      corner(bInfo, bWon, b.bracket ? 'No opponent' : 'Bye'),
+      weightCell(b.category?.weight || a.weight || bInfo.weight || '-', b.bracket ? classParts(b.category).group : ''),
       // TIME sits last, beside WEIGHT.
       ...(hasTimes ? [time ? { content: time } : { content: '—', styles: { textColor: LIGHT_GRAY, fontStyle: 'normal' } }] : []),
+    ]
+  }
+
+  // A championship is listed round by round, each under its own heading.
+  const named = withPlaceholders(bouts)
+  const rows = named.flatMap((b, i) => {
+    const row = boutRow(b, i)
+    if (!b.bracket || b.bracket.stage === named[i - 1]?.bracket?.stage) return [row]
+    return [
+      [{ content: b.bracket.stage ? roundTitle(b.bracket.stage).toUpperCase() : 'FINALS', colSpan: hasTimes ? 6 : 5, styles: { fillColor: [241, 245, 249], textColor: SLATE_700, fontStyle: 'bold', fontSize: 9.5, halign: 'left' } }],
+      row,
     ]
   })
 
   // "Lightweight · 57–60 kg" reads better on two short lines: the class name
   // in slate, the kg range in the logo orange. Drawn by hand in didDrawCell.
-  function weightCell(value) {
+  // Championships add who boxes in the class, e.g. "Women, Youth".
+  function weightCell(value, group = '') {
     const parts = String(value).split(/\s*·\s*/)
     const looksLikeRange = (t) => /\d/.test(t)
     const name = parts.length > 1 ? parts[0] : looksLikeRange(parts[0]) ? '' : parts[0]
     const range = parts.length > 1 ? parts.slice(1).join(' · ') : looksLikeRange(parts[0]) ? parts[0] : ''
-    return { content: [name, range].filter(Boolean).join('\n') || '-', _weight: { name, range } }
+    return { content: [name, range, group].filter(Boolean).join('\n') || '-', _weight: { name, range, group } }
   }
 
   const darkHead = { halign: 'center', valign: 'middle', fillColor: [30, 41, 59], textColor: WHITE }
@@ -1041,7 +1058,7 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
     didParseCell: (data) => {
       if (data.section !== 'body') return
       // Light striping keeps long cards easy to follow across the two corners.
-      if (data.row.index % 2 === 1 && data.column.index !== 2) {
+      if (data.row.index % 2 === 1 && data.column.index !== 2 && data.cell.colSpan === 1) {
         data.cell.styles.fillColor = [250, 250, 251]
       }
     },
@@ -1066,8 +1083,9 @@ async function buildSimpleFightCardPdf({ event, bouts }) {
         const lines = [
           weight.name && { text: weight.name, style: 'bold', color: SLATE_700 },
           weight.range && { text: weight.range, style: 'bold', color: CLUB_ORANGE },
+          weight.group && { text: weight.group, style: 'normal', color: GRAY },
         ].filter(Boolean)
-        const offsets = lines.length === 2 ? [-0.9, 3.3] : [1.2]
+        const offsets = [[1.2], [-0.9, 3.3], [-3, 1.2, 5.2]][lines.length - 1]
         lines.forEach((line, i) => {
           fitted(line.text, line.style, 9.5)
           doc.setTextColor(...line.color)

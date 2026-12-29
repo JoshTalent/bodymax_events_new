@@ -2,6 +2,7 @@
 // so both always say the same thing about who won and who lost.
 
 import { pointsOf } from './points.js'
+import { isWaiting } from './knockout.js'
 
 const idOf = (ref) => (ref ? String(ref._id || ref) : '')
 
@@ -33,7 +34,7 @@ const isRealResult = (b) => b.status === 'completed' && !!b.boxerAId && !!b.boxe
 // leave a second, unfought copy behind: keep the best place for each boxer
 // (same order of preference as "Remove duplicates" in the draw room).
 function leftoverIds(bouts) {
-  if (bouts.some((b) => b.parentBoutId)) return new Set()
+  if (bouts.some((b) => b.bracket || b.parentBoutId)) return new Set()
   const rank = (b) => [
     isRealResult(b) || b.status === 'in_progress' ? 1 : 0,
     b.category?.weight ? 1 : 0,
@@ -61,12 +62,14 @@ function leftoverIds(bouts) {
 }
 
 // state: 'won' (winner and loser known), 'nowinner' (draw / no contest),
-// 'pending' (still to box) or 'bye' (no opponent).
+// 'pending' (still to box) or 'bye' (no opponent). Championship bouts whose
+// boxers are not known yet are only counted, in `waiting`.
 export function resultRows(bouts, isPro = false) {
   const leftovers = leftoverIds(bouts || [])
   const rows = []
+  const waiting = (bouts || []).filter(isWaiting).length
   for (const b of [...(bouts || [])].sort((x, y) => (x.boutNumber || 0) - (y.boutNumber || 0))) {
-    if (leftovers.has(String(b._id))) continue
+    if (leftovers.has(String(b._id)) || isWaiting(b)) continue
     const red = cornerOf(b.boxerAId, 'red', b.result?.knockdownsA, isPro)
     const blue = cornerOf(b.boxerBId, 'blue', b.result?.knockdownsB, isPro)
     if (!red && !blue) continue
@@ -110,15 +113,16 @@ export function resultRows(bouts, isPro = false) {
       weight,
       className: range.length ? className : weight,
       classRange: range.join(' · '),
+      roundName: b.bracket ? [b.roundName, { M: 'Men', F: 'Women' }[b.category?.gender]].filter(Boolean).join(' · ') : '',
       age: b.category?.age || red?.age || blue?.age || '',
     })
   }
-  return { rows, hiddenCopies: leftovers.size }
+  return { rows, waiting, hiddenCopies: leftovers.size }
 }
 
-export function resultTotals(rows) {
+export function resultTotals(rows, waiting = 0) {
   const count = (fn) => rows.filter(fn).length
-  const total = count((r) => r.state !== 'bye')
+  const total = count((r) => r.state !== 'bye') + waiting
   const decided = count((r) => r.state === 'won' || r.state === 'nowinner')
   return {
     total,

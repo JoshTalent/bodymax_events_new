@@ -18,6 +18,7 @@ const PATH_MAP = {
   '/registrations/email': '/registrations-email',
   '/weighins/record': '/weighins-record',
   '/draws/manual': '/draws-manual',
+  '/draws/knockout': '/draws-knockout',
   '/draws/delete': '/draws-delete',
   '/draws/get': '/draws-get',
   '/draws/public': '/draws-public',

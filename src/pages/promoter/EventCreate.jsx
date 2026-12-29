@@ -67,6 +67,10 @@ export default function EventCreate() {
       setError(weightError)
       return
     }
+    if (eventType === 'championship' && !weightClasses.length) {
+      setError('A championship needs at least one weight class. Add them under Categories.')
+      return
+    }
     setSaving(true)
     try {
       const normalizedWeightClasses = normalizeWeightClasses(weightClasses)
@@ -110,6 +114,8 @@ export default function EventCreate() {
         weighInDate: form.weighInDate ? new Date(form.weighInDate) : null,
         rules: form.rules,
         registrationRequirements: form.registrationRequirements,
+        eventType: eventType === 'professional' ? 'professional' : 'amateur',
+        format: eventType === 'championship' ? 'knockout' : 'single',
         weightClasses: normalizedWeightClasses,
         weightCategories: weightCategoryLabels(normalizedWeightClasses),
         ageCategories: eventType === 'professional' ? [] : ageCategories,
@@ -144,14 +150,16 @@ export default function EventCreate() {
       <form onSubmit={handleSubmit} className="space-y-5">
         <Card>
           <CardBody className="space-y-4">
-            <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-1.5">
+            <div className="grid grid-cols-1 gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-1.5 sm:grid-cols-3">
               {[
                 { id: 'amateur', label: 'Amateur Tournament' },
+                { id: 'championship', label: 'Championship' },
                 { id: 'professional', label: 'Professional Fight Night' },
               ].map((t) => (
                 <button
                   key={t.id}
                   type="button"
+                  aria-pressed={eventType === t.id}
                   onClick={() => setEventType(t.id)}
                   className={`rounded-xl px-4 py-2.5 text-center text-xs font-bold transition ${eventType === t.id ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'}`}
                 >
@@ -162,7 +170,9 @@ export default function EventCreate() {
             <p className="text-xs text-slate-500">
               {eventType === 'professional'
                 ? 'Professional fight nights are promoter-managed: boxers are added to the card directly and there is no public registration link.'
-                : 'Amateur events run the club registration flow with a public registration link.'}
+                : eventType === 'championship'
+                  ? 'Clubs register as usual. In every class, winners move up round by round until the final decides the champion.'
+                  : 'Amateur events run the club registration flow with a public registration link. Each boxer has one bout.'}
             </p>
           </CardBody>
         </Card>

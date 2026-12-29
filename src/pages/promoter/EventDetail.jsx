@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { api } from '../../utils/api.js'
 import { useEventWorkspace, prefetchWorkspace } from '../../utils/queryCache.js'
+import { isKnockout } from '../../utils/knockout.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useToast } from '../../context/ToastContext.jsx'
 import { Button } from '../../components/Button.jsx'
@@ -398,7 +399,7 @@ export default function EventDetail() {
     setEditForm({
       name: event.name || '',
       description: event.description || '',
-      eventType: event.eventType || 'amateur',
+      eventType: isKnockout(event) ? 'championship' : event.eventType || 'amateur',
       venue: event.venue || '',
       location: event.location || '',
       eventDate: event.eventDate ? String(event.eventDate).slice(0, 10) : '',
@@ -429,7 +430,8 @@ export default function EventDetail() {
         body: {
           name: editForm.name,
           description: editForm.description,
-          eventType: editForm.eventType,
+          eventType: editForm.eventType === 'professional' ? 'professional' : 'amateur',
+          format: editForm.eventType === 'championship' ? 'knockout' : 'single',
           ...(editForm.eventType === 'professional' ? { registrationOpen: false } : {}),
           venue: editForm.venue,
           location: editForm.location,
@@ -1018,7 +1020,7 @@ export default function EventDetail() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-500/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-brand-200 ring-1 ring-inset ring-brand-400/30">
                   <Icon name="medal" className="h-3 w-3" />
-                  Amateur tournament
+                  {isKnockout(event) ? 'Championship' : 'Amateur tournament'}
                 </span>
                 <StatusBadge status={event.status} />
                 {event.public && (
@@ -2283,12 +2285,15 @@ export default function EventDetail() {
               onChange={(e) => setEditForm({ ...editForm, eventType: e.target.value })}
             >
               <option value="amateur">Amateur / club event</option>
+              <option value="championship">Championship (winners move up to a final)</option>
               <option value="professional">Professional fight night</option>
             </Select>
             <p className="mt-2 text-[11px] text-slate-500">
               {editForm.eventType === 'professional'
                 ? 'Professional events use the promoter-managed fight-night cockpit: you add every boxer yourself, build the fight card manually, and there is no public registration link.'
-                : 'Amateur events use club registration, approvals, weigh-ins and auto/manual draws.'}
+                : editForm.eventType === 'championship'
+                  ? 'In every class, winners move up round by round until the final decides the champion. This cannot be changed once a draw is made.'
+                  : 'Amateur events use club registration, approvals, weigh-ins and auto/manual draws.'}
             </p>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

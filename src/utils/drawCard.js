@@ -34,7 +34,11 @@ const change = (all, boutId, fn) => all.map((b) => (idOf(b) === boutId ? fn(b) :
 
 export const patchBout = (all, boutId, patch) => change(all, boutId, (b) => ({ ...b, ...patch }))
 
-export const swapCorners = (all, boutId) => change(all, boutId, (b) => ({ ...b, boxerAId: b.boxerBId, boxerBId: b.boxerAId, result: flipResult(b.result) }))
+// In a championship, earlier bouts then send their winners to the other corner.
+export const swapCorners = (all, boutId) =>
+  change(all, boutId, (b) => ({ ...b, boxerAId: b.boxerBId, boxerBId: b.boxerAId, result: flipResult(b.result) })).map((b) =>
+    idOf(b.parentBoutId) === boutId ? { ...b, feedSide: b.feedSide === 'A' ? 'B' : 'A' } : b
+  )
 
 const bye = (b, notes) => {
   const lone = b.boxerAId || b.boxerBId || null

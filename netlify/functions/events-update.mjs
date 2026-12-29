@@ -1,5 +1,6 @@
 ﻿import { connectDB } from './_shared/db.js'
 import Event from './_shared/models/Event.js'
+import Bout from './_shared/models/Bout.js'
 import { requireRole, success, errorResponse } from './_shared/middleware/auth.js'
 import { normalizeRequest } from './_shared/request.js'
 import { normalizeWeightClasses, validateWeightClasses, weightCategoryLabels } from './_shared/weightClasses.js'
@@ -41,6 +42,19 @@ export default async (event) => {
       if (invalid) return errorResponse({ message: invalid, status: 400 })
       body.weightClasses = normalizeWeightClasses(body.weightClasses)
       body.weightCategories = weightCategoryLabels(body.weightClasses)
+    }
+
+    // The two kinds of draw cannot be mixed, so the format is fixed once drawn.
+    if (body.format !== undefined || body.eventType !== undefined) {
+      const type = body.eventType ?? existing.eventType
+      const format = type !== 'professional' && (body.format ?? existing.format) === 'knockout' ? 'knockout' : 'single'
+      if (format !== (existing.format || 'single') && (await Bout.exists({ eventId: id }))) {
+        return errorResponse({ message: 'Delete the draw before changing between a championship and a one-bout event', status: 409 })
+      }
+      if (format === 'knockout' && !(body.weightCategories ?? existing.weightCategories)?.length) {
+        return errorResponse({ message: 'A championship needs at least one weight class', status: 400 })
+      }
+      body.format = format
     }
 
     if (body.drawSchedule !== undefined) {
